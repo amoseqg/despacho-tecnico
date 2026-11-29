@@ -4380,7 +4380,7 @@ function tpTabelaServicos(lista,permitirBusca=false){
     const data=dataPeriodoPagamentoChamado(c);
     const pago=pagoTecnicoParaData(TPAGAMENTOS,data);
     const busca=permitirBusca?' data-protocolo="'+escM(c.pr||'')+'"':'';
-    return '<tr'+busca+'><td>'+escM(c.pr||'—')+'</td><td>'+escM(c.si||'—')+'</td><td>'+(data?escM(formatarDataBrasil(data)):'—')+'</td><td>'+escM(rlValorMoeda(valorAprovadoServico(c)))+'</td><td><span class="badge '+(pago?'b-aprovado':'b-pag-pendente')+'">'+(pago?'Enviado para pagamento':'Saldo aprovado')+'</span></td></tr>';
+    return '<tr'+busca+'><td>'+escM(c.pr||'—')+'</td><td>'+escM(c.si||'—')+'</td><td>'+(data?escM(formatarDataBrasil(data)):'—')+'</td><td>'+escM(rlValorMoeda(valorAprovadoServico(c)))+'</td><td><span class="badge '+(pago?'b-aprovado':'b-pag-pendente')+'">'+(pago?'Enviado para pagamento':'Aprovado — aguardando pedido')+'</span></td></tr>';
   }).join('');
   return '<div style="overflow-x:auto"><table class="table"><thead><tr><th>Protocolo</th><th>Site / Cliente</th><th>Data</th><th>Valor</th><th>Pagamento</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
