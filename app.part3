@@ -3798,8 +3798,7 @@ function opPl(u, focoId=null) {
   } else {
     chamados=servicosPagamentoUnicos(todosConcluidos);
     chamadosPeriodo=todosConcluidos.filter(c=>{
-      const encerramento=dataEncerramentoChamado(c);
-      const data=encerramento?dataBrasilISO(encerramento):'';
+      const data=dataBrasilISO(dataPeriodoPagamentoChamado(c));
       return !!data&&(!RL_DT1_ATUAL||data>=RL_DT1_ATUAL)&&(!RL_DT2_ATUAL||data<=RL_DT2_ATUAL);
     });
     chamadosPeriodo=servicosPagamentoUnicos(chamadosPeriodo);
@@ -3827,7 +3826,7 @@ function opPl(u, focoId=null) {
     const correcaoReenviada=ap.status==='rejeitado'&&Date.parse(c.cc||'')>Date.parse(c.ap?.data||'');
     const textoEncerramento=String(ex.relatorio||ex.obs||'');
     const termosProtocolo=[c.pr,identificacaoOs(c),c.sdm,c.osPeConectado,c.osPeconectado,c.os,c.protocolo,c.numeroProtocolo,c.numeroMetodo,c.numero_metodo,c.id,textoEncerramento].filter(Boolean).join(' ');
-    const fechamento=dataEncerramentoChamado(c),dataFechamento=fechamento?dataBrasilISO(fechamento):'';
+    const fechamento=dataEncerramentoChamado(c),dataFechamento=dataBrasilISO(dataPeriodoPagamentoChamado(c));
     const emPeriodo=!!PL_FOCO_ID||(!RL_DT1_ATUAL&&!RL_DT2_ATUAL)||!!dataFechamento&&(!RL_DT1_ATUAL||dataFechamento>=RL_DT1_ATUAL)&&(!RL_DT2_ATUAL||dataFechamento<=RL_DT2_ATUAL);
     return `<tr data-periodo="${emPeriodo?'1':'0'}" data-protocolo="${escM(termosProtocolo)}"><td><button type="button" class="pl-protocolo-link" data-id="${escM(c.id)}" title="Abrir máscara de encerramento e ações" style="border:0;background:transparent;color:#174a8b;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0">${esc(c.pr||'—')}</button></td><td>${esc(c.si||'—')}</td><td>${ex.co || '—'}</td><td>${ex.cd || '—'}</td><td>${ex.cr || '—'}</td><td>${dtexec}</td><td>${atvNome}</td><td>${misc}</td><td>${qtd}</td><td>${ex.km || '—'}</td><td>${ex.vkm || '—'}</td><td>—</td><td>${ex.tmat || '—'}</td><td>${ex.vatv || '—'}</td><td>${ex.total || '—'}</td><td class="pl-observacao">${valorInfo(removerBlocosDuplicados(ex.relatorio || ex.obs))}</td><td>${apBadge}${ex.valorCorrigido!=null?'<br><small>Valor corrigido</small>':''}</td>${S?.t==='adm'?`<td class="pl-acoes"><div class="pl-acoes-lista">${!ex.pagamentoExcluido?`<button class="btn btn-g btn-ap-servico" data-id="${c.id}" data-status="aprovado" ${ap.status==='aprovado'?'disabled':''}>Aprovar</button><button class="btn btn-r btn-ap-servico" data-id="${c.id}" data-status="rejeitado" ${ap.status==='rejeitado'&&!correcaoReenviada?'disabled':''}>Rejeitar</button>`:''}${podeGerirValoresParceiros()?`${ex.pagamentoExcluido?`<button class="btn btn-s btn-valor-parceiro" data-id="${c.id}" data-acao="restaurar">Restaurar valor</button>`:`<button class="btn btn-p btn-valor-parceiro" data-id="${c.id}" data-acao="corrigir">Corrigir valor</button><button class="btn btn-r btn-valor-parceiro" data-id="${c.id}" data-acao="excluir">Excluir valor</button>`}<button class="btn btn-s btn-valor-parceiro" data-id="${c.id}" data-acao="historico">Histórico</button>`:''}</div>${esc(ex.pagamentoMotivo||'')}</td>`:''}</tr>`;
   }).join('');
@@ -3846,13 +3845,9 @@ function opPl(u, focoId=null) {
   const aprovados = chamadosPeriodo.filter(c => !c.ex?.pagamentoExcluido && c.ap && c.ap.status === 'aprovado').length;
   const rejeitados = chamadosPeriodo.filter(c => !c.ex?.pagamentoExcluido && c.ap && c.ap.status === 'rejeitado').length;
 
-  let totalVal = 0;
-  chamadosPeriodo.forEach(c => {
-    if (c.ex && c.ex.total && !c.ex.pagamentoExcluido) {
-      const v = numeroExcel(c.ex.total);
-      if (!isNaN(v)) totalVal += v;
-    }
-  });
+  const totalVal=PL_FOCO_ID
+    ? totalAprovadoServicos(chamadosPeriodo.filter(c=>!c.ex?.pagamentoExcluido))
+    : rlResumoFinanceiroTecnico(u,RL_DT1_ATUAL,RL_DT2_ATUAL,chamadosPeriodo).saldo;
 
   el('pl-res').innerHTML = `<span><b>Total:</b> ${chamados.length}</span><span><b>Aprovados:</b> ${aprovados}</span><span><b>Pendentes:</b> ${pendentes}</span><span><b>Rejeitados:</b> ${rejeitados}</span>`;
   el('pl-tot').textContent = 'R$ ' + totalVal.toFixed(2).replace('.', ',');
