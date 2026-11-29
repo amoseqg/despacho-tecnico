@@ -3846,7 +3846,7 @@ function opPl(u, focoId=null) {
   const rejeitados = chamadosPeriodo.filter(c => !c.ex?.pagamentoExcluido && c.ap && c.ap.status === 'rejeitado').length;
 
   const totalVal=PL_FOCO_ID
-    ? totalAprovadoServicos(chamadosPeriodo.filter(c=>!c.ex?.pagamentoExcluido))
+    ? chamadosPeriodo.reduce((total,c)=>total+(!c.ex?.pagamentoExcluido?(Number(numeroExcel(c.ex?.total))||0):0),0)
     : rlResumoFinanceiroTecnico(u,RL_DT1_ATUAL,RL_DT2_ATUAL,chamadosPeriodo).saldo;
 
   el('pl-res').innerHTML = `<span><b>Total:</b> ${chamados.length}</span><span><b>Aprovados:</b> ${aprovados}</span><span><b>Pendentes:</b> ${pendentes}</span><span><b>Rejeitados:</b> ${rejeitados}</span>`;
