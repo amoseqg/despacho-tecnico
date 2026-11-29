@@ -4449,21 +4449,20 @@ function rTpp(){
 function rTar(dt1, dt2) {
   const tb = el('tb-ar-body');
   if(!tb) return;
-  let list = D.ch.filter(c => c.te === S.u && c.st === 'concluida' && !c.ex?.pagamentoExcluido);
-  if (dt1) {
-    list = list.filter(c => dataBrasilISO(dataEncerramentoChamado(c)) >= dt1 && !!dataEncerramentoChamado(c));
-  }
-  if (dt2) {
-    list = list.filter(c => dataBrasilISO(dataEncerramentoChamado(c)) <= dt2 && !!dataEncerramentoChamado(c));
-  }
+  const list = tpChamadosAprovados(dt1 || '', dt2 || '');
   if (list.length === 0) {
-    tb.innerHTML = '<tr><td colspan="18" class="empty">Nenhuma atividade realizada no período</td></tr>';
+    tb.innerHTML = '<tr><td colspan="18" class="empty">Nenhum serviço aprovado e contabilizado no período</td></tr>';
     return;
   }
-  let totalGeral = 0;
+  const totalGeral = totalAprovadoServicos(list);
   const rows = list.map(c => {
     const ex = c.ex || {};
-    const dtexec = datasPagamentoHtml(c);
+    const dataContabilizacao=dataPeriodoPagamentoChamado(c);
+    const dataEncerramento=dataEncerramentoChamado(c);
+    const mesmaData=dataBrasilISO(dataContabilizacao)===dataBrasilISO(dataEncerramento);
+    const dtexec=(dataContabilizacao?formatarDataBrasil(dataContabilizacao):'—')
+      +(dataEncerramento&&!mesmaData?'<br><small>Encerrado: '+formatarDataBrasil(dataEncerramento)+'</small>':'')
+      +(c.ap?.status==='aprovado'&&c.ap.data?'<br><small>Aprovado: '+formatarDataBrasil(c.ap.data)+'</small>':'');
     const atvNome = ex.atv ? ex.atv.split('|')[0] : '—';
     const ap = c.ap || { status: 'pendente' };
     const apBadge = {
@@ -4474,10 +4473,6 @@ function rTar(dt1, dt2) {
     const itensMaterial=normalizarMateriaisUtilizados(ex);
     const misc=itensMaterial.length?itensMaterial.map(m=>`${m.nome} ${m.quantidade} ${m.unidade} × ${moedaMaterial(m.valorUnitario)} = ${moedaMaterial(m.total)}`).join('; '):'—';
     const qtd=itensMaterial.length?itensMaterial.map(m=>`${m.quantidade} ${m.unidade}`).join(' / '):'—';
-    if (ex.total) {
-      const v = parseFloat(ex.total.replace('R$ ', '').replace('.', '').replace(',', '.'));
-      if (!isNaN(v)) totalGeral += v;
-    }
     const nf=(SB_FOTOS_MAP.get(c.id)||[]).length;
     const validacaoTecnica=htmlValidacaoTecnica(c);
     return `<tr><td>${c.pr}</td><td>${c.si}</td><td>${ex.co || '—'}</td><td>${ex.cd || '—'}</td><td>${ex.cr || '—'}</td><td>${dtexec}</td><td>${atvNome}</td><td>${misc}</td><td>${qtd}</td><td>${ex.km || '—'}</td><td>${ex.vkm || '—'}</td><td>—</td><td>${ex.tmat || '—'}</td><td>${ex.vatv || '—'}</td><td>${ex.total || '—'}</td><td>${valorInfo(ex.relatorio || ex.obs)}${nf?`<br><button class="btn btn-p btn-fotos" data-id="${c.id}" style="padding:4px 7px;font-size:.6rem">📷 ${nf} foto(s)</button>`:''}</td><td>${validacaoTecnica}</td><td>${apBadge}</td></tr>`;
@@ -5136,14 +5131,7 @@ function valorExcel(v) {
 }
 
 function atividadesDoTecnicoAtual(dt1, dt2) {
-  let list = D.ch.filter(c => c.te === S.u && c.st === 'concluida' && !c.ex?.pagamentoExcluido);
-  if (dt1) {
-    list = list.filter(c => dataBrasilISO(dataEncerramentoChamado(c)) >= dt1 && !!dataEncerramentoChamado(c));
-  }
-  if (dt2) {
-    list = list.filter(c => dataBrasilISO(dataEncerramentoChamado(c)) <= dt2 && !!dataEncerramentoChamado(c));
-  }
-  return list;
+  return tpChamadosAprovados(dt1 || '', dt2 || '');
 }
 
 const CABECALHOS_PAGAMENTO = ['O.S','SITE','ORIGEM','DESTINO','RETORNO','DATA ENCERRAMENTO','ATIVIDADE','MISCELANEA','QTD','KM TOTAL','VALOR KM','VALOR MATERIAL','TOTAL MATERIAL','VALOR ATIVIDADE','VALOR TOTAL','OBSERVAÇÃO'];
