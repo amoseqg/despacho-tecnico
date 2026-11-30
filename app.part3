@@ -4274,7 +4274,15 @@ function rTat() {
 }
 
 function rTco() {
-  const list = chamadosDoTecnico('concluida');
+  const busca = el('t-co-filtro-protocolo');
+  if (busca && busca.dataset.listenerProtocolo !== '1') {
+    busca.dataset.listenerProtocolo = '1';
+    busca.addEventListener('input', rTco);
+  }
+  const termo = String(busca?.value || '').trim().toLocaleLowerCase('pt-BR');
+  const list = chamadosDoTecnico('concluida').filter(c =>
+    !termo || String(c.pr || '').trim().toLocaleLowerCase('pt-BR').includes(termo)
+  );
   const cl = el('t-cl');
   if(cl) cl.innerHTML = list.length ? list.map(c => {
     const rejeitado = c.ap && c.ap.status === 'rejeitado';
@@ -4286,9 +4294,10 @@ function rTco() {
     ${(SB_FOTOS_MAP.get(c.id)||[]).length?`<button class="btn btn-p btn-fotos" data-id="${c.id}" style="padding:6px 10px;font-size:.7rem">📷 Ver fotos (${(SB_FOTOS_MAP.get(c.id)||[]).length})</button>`:''}
     ${rejeitado ? `<div class="trava" style="margin-top:8px"><b>Motivo da rejeição:</b><br>${valorInfo(c.ap.obs)}</div><button class="btn btn-y btn-ajustar" data-id="${c.id}" style="padding:6px 10px;font-size:.7rem">🔄 Reabrir e ajustar</button>` : ''}</div>`;
   }
-  ).join('') : '<div class="empty"><h3>Nenhum chamado concluído</h3></div>';
+  ).join('') : (termo
+    ? '<div class="empty"><h3>Nenhuma atividade encontrada para esse protocolo</h3><p>Confira o número digitado e tente novamente.</p></div>'
+    : '<div class="empty"><h3>Nenhum chamado concluído</h3></div>');
 }
-
 function reabrirAjuste(id) {
   const c = D.ch.find(x => x.id === id && x.te === S.u);
   if (!c || c.st !== 'concluida' || !c.ap || c.ap.status !== 'rejeitado') return;
@@ -7001,7 +7010,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 <script src="/tecnico-push.js?v=1.0.2"></script>
 <script src="/vistorias.js?v=2.5.1"></script>
 <script src="/tracking.js?v=1.4.1"></script>
-<script src="/release-info.js?v=2.6.46"></script>
+<script src="/release-info.js?v=2.6.51"></script>
 <script src="/pendencias.js?v=2.5.0"></script>
 <script src="/expediente-admin.js?v=2.5.1"></script>
 <script src="/reaprazamentos.js?v=1.0.0"></script>
