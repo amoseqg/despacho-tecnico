@@ -987,6 +987,7 @@ textarea.input{min-height:92px;line-height:1.5;resize:vertical}
     <div id="t-co" class="hidden">
       <div class="card">
         <h3 style="font-size:.85rem;color:var(--p);margin-bottom:10px">✅ Chamados e OS de Serviços Concluídos</h3>
+        <div class="form-group" style="max-width:420px;margin-bottom:10px"><label class="label" for="t-co-filtro-protocolo">Localizar pelo protocolo</label><input id="t-co-filtro-protocolo" type="search" class="input" placeholder="Digite o número do protocolo" autocomplete="off"></div>
         <div id="t-cl"></div>
       </div>
     </div>
