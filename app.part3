@@ -894,36 +894,39 @@ function admTab(btn, a) {
     const e = el('v-'+x);
     if(e) e.classList.toggle('hidden', x !== a);
   });
-  if (a === 'db') rDb();
-  if (a === 'tc') rTc();
-  if (a === 'online') {
-    nfCarregarTecnicosOnline();
-    if (NF_ONLINE_REFRESH_TIMER) clearInterval(NF_ONLINE_REFRESH_TIMER);
-    NF_ONLINE_REFRESH_TIMER = setInterval(() => {
-      if (!el('v-online')?.classList.contains('hidden')) nfCarregarTecnicosOnline();
-    }, 30000);
-  } else if (NF_ONLINE_REFRESH_TIMER) {
-    clearInterval(NF_ONLINE_REFRESH_TIMER);
-    NF_ONLINE_REFRESH_TIMER = null;
-  }
-  if (a === 'ch') rCh();
-  if (a === 'at') rAt();
-  if (a === 'rl') {
-    const inicio=el('rl-dt1'),fim=el('rl-dt2');
-    if(inicio&&!inicio.value)inicio.value='2026-10-15';
-    if(fim&&!fim.value)fim.value='2026-10-28';
-    rRl(inicio?.value||'2026-10-15',fim?.value||'2026-10-28',true);
-  }
-  if (a === 'ml') rMl();
-  if (a === 'ad') rAd();
-  if (a === 'vi') renderVistorias();
-  if (a === 'ft') renderFotosAdmin();
-  if (a === 'aq') renderArquivoChamados();
-  if (a === 'pn' && window.NexoFieldPendencias) window.NexoFieldPendencias.renderAdmin();
-  if (a === 'pn' && window.NexoFieldReaprazamento) window.NexoFieldReaprazamento.renderAdmin();
-  if (a === 'lab' && window.NexoFieldLab) window.NexoFieldLab.render();
+  // Deixa o navegador exibir a tela selecionada antes de montar listas e indicadores.
+  requestAnimationFrame(() => {
+    if (!sbPainelVisivel('v-'+a)) return;
+    if (a === 'db') rDb();
+    if (a === 'tc') rTc();
+    if (a === 'online') {
+      nfCarregarTecnicosOnline();
+      if (NF_ONLINE_REFRESH_TIMER) clearInterval(NF_ONLINE_REFRESH_TIMER);
+      NF_ONLINE_REFRESH_TIMER = setInterval(() => {
+        if (!el('v-online')?.classList.contains('hidden')) nfCarregarTecnicosOnline();
+      }, 30000);
+    } else if (NF_ONLINE_REFRESH_TIMER) {
+      clearInterval(NF_ONLINE_REFRESH_TIMER);
+      NF_ONLINE_REFRESH_TIMER = null;
+    }
+    if (a === 'ch') rCh();
+    if (a === 'at') rAt();
+    if (a === 'rl') {
+      const inicio=el('rl-dt1'),fim=el('rl-dt2');
+      if(inicio&&!inicio.value)inicio.value='2026-10-15';
+      if(fim&&!fim.value)fim.value='2026-10-28';
+      rRl(inicio?.value||'2026-10-15',fim?.value||'2026-10-28',true);
+    }
+    if (a === 'ml') rMl();
+    if (a === 'ad') rAd();
+    if (a === 'vi') renderVistorias();
+    if (a === 'ft') renderFotosAdmin();
+    if (a === 'aq') renderArquivoChamados();
+    if (a === 'pn' && window.NexoFieldPendencias) window.NexoFieldPendencias.renderAdmin();
+    if (a === 'pn' && window.NexoFieldReaprazamento) window.NexoFieldReaprazamento.renderAdmin();
+    if (a === 'lab' && window.NexoFieldLab) window.NexoFieldLab.render();
+  });
 }
-
 function tecTab(btn, a) {
   document.querySelectorAll('#nv2 button').forEach(b => b.classList.remove('a'));
   if (btn) btn.classList.add('a');
@@ -931,19 +934,20 @@ function tecTab(btn, a) {
     const e = el('t-'+x);
     if(e) e.classList.toggle('hidden', x !== a);
   });
-  if (a === 'db') rTdb();
-  if (a === 'dp') rTdp();
-  if (a === 'at') rTat();
-  if (a === 'co') rTco();
-  if (a === 'ar') rTar();
-  if (a === 'pg') { rTap(); void tpCarregarPagamentos(); }
-  if (a === 'pp') { rTpp(); void tpCarregarPagamentos(); }
-  if (a === 'mt') rTmat();
-  if (a === 'lab' && window.NexoFieldLab) window.NexoFieldLab.renderTech();
+  // Deixa o navegador exibir a tela selecionada antes de montar sua lista.
+  requestAnimationFrame(() => {
+    if (!sbPainelVisivel('t-'+a)) return;
+    if (a === 'db') rTdb();
+    if (a === 'dp') rTdp();
+    if (a === 'at') rTat();
+    if (a === 'co') rTco();
+    if (a === 'ar') rTar();
+    if (a === 'pg') { rTap(); void tpCarregarPagamentos(); }
+    if (a === 'pp') { rTpp(); void tpCarregarPagamentos(); }
+    if (a === 'mt') rTmat();
+    if (a === 'lab' && window.NexoFieldLab) window.NexoFieldLab.renderTech();
+  });
 }
-
-// ========== MATERIAIS / LOGÍSTICA ==========
-
 function abrirMaterialLiberadoManual(){
  if(!SB_PROFILE||!['adm','log'].includes(S?.t))return;
  let dlg=el('material-liberado-manual');
