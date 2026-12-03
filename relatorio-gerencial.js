@@ -81,14 +81,22 @@ function exportExcel(root){
 }
 window.nfAbrirRelatorioGerencial=openModal;
 function init(){
+ const existing=document.getElementById(MENU_ID);
+ if(existing){
+  if(existing.dataset.nfGerencialBound==='1')return;
+  existing.dataset.nfGerencialBound='1';
+  existing.addEventListener('click',openModal);
+  return;
+ }
  const nav=document.getElementById('nv');
  const rel=nav?.querySelector('[data-tab="rl"]');
  const material=nav?.querySelector('[data-tab="ml"]');
- if(!nav||!rel||!material||document.getElementById(MENU_ID))return;
+ if(!nav||!rel||!material)return;
  const b=document.createElement('button');
- b.id=MENU_ID;b.type='button';b.className='nf-gerencial-btn';
+ b.id=MENU_ID;b.type='button';b.dataset.tab='rl';b.className='nf-gerencial-btn';
  b.textContent='📈 Relatório gerencial mensal';
  b.setAttribute('aria-label','Abrir relatório gerencial mensal');
+ b.dataset.nfGerencialBound='1';
  b.addEventListener('click',openModal);
  rel.insertAdjacentElement('afterend',b);
 }
