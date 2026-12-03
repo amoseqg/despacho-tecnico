@@ -5444,7 +5444,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Abas admin
   document.querySelectorAll('#nv button').forEach(btn => {
-    btn.addEventListener('click', function() { admTab(this, this.dataset.tab); });
+    btn.addEventListener('click', function() {
+      if(this.id==='nf-gerencial-open'){
+        if(typeof window.nfAbrirRelatorioGerencial==='function')window.nfAbrirRelatorioGerencial();
+        else if(typeof nfToast==='function')nfToast('O relatório gerencial ainda está carregando. Atualize a página.','aviso');
+        return;
+      }
+      admTab(this, this.dataset.tab);
+    });
   });
 
   // Abas técnico
