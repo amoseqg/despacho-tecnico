@@ -73,7 +73,7 @@ function exportExcel(root){
  if(!window.XLSX){window.print();return;}
  const people=d.people;
  const wb=XLSX.utils.book_new();
- const summary=[['Relatório gerencial',monthLabel(d.month)],['Chamados registrados no mês',d.openedCurrent.length],['Dentro do prazo',d.onTime],['Fora do prazo',d.late],['Com prazo conhecido',d.known],['Reincidências',d.repeats],['Pedidos encaminhados',d.payMonth.reduce((n,p)=>n+Number(p.valor||0),0)]];
+ const summary=[['Relatório gerencial',monthLabel(d.month)],['Chamados registrados no mês',d.openedCurrent.length],['Chamados concluídos',d.current.length],['Dentro do prazo',d.onTime],['Fora do prazo',d.late],['Com prazo conhecido',d.known],['Reincidências',d.repeats],['Pedidos encaminhados',d.payMonth.reduce((n,p)=>n+Number(p.valor||0),0)]];
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'Resumo');
  for(const [name,items] of [['Operadora',d.provider],['Órgãos e locais',d.org],['Causas raiz',d.cause]])XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Categoria','Chamados'],...items]),name.slice(0,31));
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Parceiro','Período inicial','Período final','Pedido','Valor'],...d.payMonth.map(p=>[people.get(String(p.tecnico_id))||'Parceiro sem nome',p.periodo_inicio,p.periodo_fim,p.numero_pedido,Number(p.valor||0)])]),'Pedidos de pagamento');
