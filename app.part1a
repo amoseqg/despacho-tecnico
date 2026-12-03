@@ -564,6 +564,7 @@ textarea.input{min-height:92px;line-height:1.5;resize:vertical}
     <button data-tab="ch">📞 Chamados</button>
     <button data-tab="at">⏱️ Atendimento</button>
     <button data-tab="rl">📊 Relatório</button>
+    <button id="nf-gerencial-open" type="button" class="nf-gerencial-btn" aria-label="Abrir relatório gerencial mensal" onclick="if(window.nfAbrirRelatorioGerencial)window.nfAbrirRelatorioGerencial()">📈 Relatório gerencial mensal</button>
      <button data-tab="ml">📦 Material Logístico</button>
     <button data-tab="vi">📄 Relatórios de vistorias</button>
     <button data-tab="ft">📷 Registros fotográficos</button>
