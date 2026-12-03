@@ -79,6 +79,7 @@ function exportExcel(root){
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Parceiro','Período inicial','Período final','Pedido','Valor'],...d.payMonth.map(p=>[people.get(String(p.tecnico_id))||'Parceiro sem nome',p.periodo_inicio,p.periodo_fim,p.numero_pedido,Number(p.valor||0)])]),'Pedidos de pagamento');
  XLSX.writeFile(wb,'relatorio-gerencial-'+d.month+'.xlsx');
 }
+window.nfAbrirRelatorioGerencial=openModal;
 function init(){
  const nav=document.getElementById('nv');
  const rel=nav?.querySelector('[data-tab="rl"]');
