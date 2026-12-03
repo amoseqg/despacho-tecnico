@@ -80,8 +80,11 @@ function exportExcel(root){
  XLSX.writeFile(wb,'relatorio-gerencial-'+d.month+'.xlsx');
 }
 function init(){
- const nav=document.getElementById('nv'),rel=nav?.querySelector('[data-tab="rl"]');if(!nav||!rel||document.getElementById(MENU_ID))return;
- const b=document.createElement('button');b.id=MENU_ID;b.type='button';b.className='nf-gerencial-btn';b.textContent='📈 Relatório gerencial';b.addEventListener('click',openModal);rel.insertAdjacentElement('afterend',b);
+ const panel=document.getElementById('v-rl');if(!panel||document.getElementById(MENU_ID))return;
+ const card=document.createElement('div');card.className='card';card.style.marginBottom='12px';
+ card.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><h3 style="font-size:.95rem;color:var(--p);margin:0 0 4px">📈 Relatório gerencial mensal</h3><p class="info" style="margin:0">Indicadores de chamados, prazos, reincidências, causas e pagamentos.</p></div><button type="button" class="btn btn-p" id="'+MENU_ID+'">Abrir relatório gerencial</button></div>';
+ panel.insertAdjacentElement('afterbegin',card);
+ card.querySelector('#'+MENU_ID).addEventListener('click',openModal);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
