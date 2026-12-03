@@ -14,7 +14,7 @@ function causeFromText(s){const m=String(s||'').match(/^CAUSA RA[IÍ]Z\s*:\s*([^
 function bars(items,color){if(!items.length)return '<div class="nf-gm-empty">Sem registros para este mês.</div>';const max=Math.max(1,...items.map(x=>x[1]));return items.map(x=>'<div class="nf-gm-barrow"><div class="nf-gm-barlabel" title="'+esc(x[0])+'">'+esc(x[0])+'</div><div class="nf-gm-track"><div class="nf-gm-fill '+(color||'')+'" style="width:'+Math.max(3,Math.round(x[1]/max*100))+'%"></div></div><div class="nf-gm-count">'+x[1]+'</div></div>').join('');}
 function top(map,n=5){return Array.from(map.entries()).sort((a,b)=>b[1]-a[1]).slice(0,n);}
 function openModal(){
- if(!window.SB||!window.SB_PROFILE||window.SB_PROFILE.tipo!=='admin'){if(typeof nfToast==='function')nfToast('Relatório disponível apenas para administradores.','aviso');return;}
+ if(!window.SB||typeof SB_PROFILE==='undefined'||!SB_PROFILE||SB_PROFILE.tipo!=='admin'){if(typeof nfToast==='function')nfToast('Relatório disponível apenas para administradores.','aviso');return;}
  if(document.getElementById(MODAL_ID))return;
  styles();const now=new Date(),defaultMonth=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
  const root=document.createElement('div');root.id=MODAL_ID;root.className='nf-gm-backdrop';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Relatório gerencial mensal');
