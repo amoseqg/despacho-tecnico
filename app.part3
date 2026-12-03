@@ -5446,8 +5446,24 @@ document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('#nv button').forEach(btn => {
     btn.addEventListener('click', function() {
       if(this.id==='nf-gerencial-open'){
-        if(typeof window.nfAbrirRelatorioGerencial==='function')window.nfAbrirRelatorioGerencial();
-        else if(typeof nfToast==='function')nfToast('O relatório gerencial ainda está carregando. Atualize a página.','aviso');
+        if(typeof window.nfAbrirRelatorioGerencial==='function'){
+          window.nfAbrirRelatorioGerencial();
+        }else if(!this.dataset.nfGerencialLoading){
+          const botao=this;
+          botao.dataset.nfGerencialLoading='1';
+          const script=document.createElement('script');
+          script.src='/relatorio-gerencial.js?v=2.7.2';
+          script.onload=()=>{
+            delete botao.dataset.nfGerencialLoading;
+            if(typeof window.nfAbrirRelatorioGerencial==='function')window.nfAbrirRelatorioGerencial();
+            else if(typeof nfToast==='function')nfToast('Não foi possível iniciar o relatório gerencial. Tente novamente.','erro');
+          };
+          script.onerror=()=>{
+            delete botao.dataset.nfGerencialLoading;
+            if(typeof nfToast==='function')nfToast('Não foi possível carregar o relatório gerencial. Verifique a conexão.','erro');
+          };
+          document.head.appendChild(script);
+        }
         return;
       }
       admTab(this, this.dataset.tab);
