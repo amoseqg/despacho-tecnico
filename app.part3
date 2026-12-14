@@ -7043,5 +7043,27 @@ document.addEventListener('DOMContentLoaded',()=>{
 <script src="/reaprazamentos.js?v=1.0.0"></script>
 <script src="/appearance.js?v=1"></script>
 <script src="/admin-alerts.js?v=2.5.0"></script>\n<script src="/health-monitor.js?v=2.1.1"></script>
+<script id="idle-session-timeout-v1">
+(() => {
+  const LIMITE_INATIVIDADE = 5 * 60 * 1000;
+  let ultimaAtividade = Date.now();
+  let encerrandoSessao = false;
+  const registrarAtividade = () => {
+    ultimaAtividade = Date.now();
+    encerrandoSessao = false;
+  };
+  ['pointerdown','pointermove','keydown','touchstart','scroll','input','change','click'].forEach(evento => {
+    document.addEventListener(evento, registrarAtividade, {capture:true,passive:true});
+  });
+  window.setInterval(() => {
+    if (typeof S === 'undefined' || !S || encerrandoSessao) return;
+    if (Date.now() - ultimaAtividade < LIMITE_INATIVIDADE) return;
+    encerrandoSessao = true;
+    if (typeof nfToast === 'function') nfToast('Sessão encerrada automaticamente após 5 minutos sem atividade.', 'info');
+    Promise.resolve(typeof logout === 'function' ? logout() : undefined)
+      .catch(erro => console.error('Falha ao encerrar a sessão inativa.', erro));
+  }, 1000);
+})();
+</script>
 </body>
 </html>
