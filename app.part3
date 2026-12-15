@@ -2479,7 +2479,8 @@ function dataBrasilISO(valor){
 function formatarDataBrasil(valor){const iso=dataBrasilISO(valor);return iso?iso.split('-').reverse().join('/'):'—';}
 function datasPagamentoHtml(c){
  const encerramento=formatarDataBrasil(dataEncerramentoChamado(c));
- return encerramento+(c.ap?.status==='aprovado'&&c.ap.data?`<br><small>Aprovado: ${formatarDataBrasil(c.ap.data)}</small>`:'');
+ const ajuste=c.dataPeriodoPagamento?`<br><small style="color:#174ea6">Pagamento: ${formatarDataBrasil(c.dataPeriodoPagamento)}</small>`:'';
+ return encerramento+ajuste+(c.ap?.status==='aprovado'&&c.ap.data?`<br><small>Aprovado: ${formatarDataBrasil(c.ap.data)}</small>`:'');
 }
 function chamadosDoCardDashboard(tipo){
   const lista=D.ch.filter(chamadoVisivel),ciclo=inicioCicloDashboard(),inicio=inicioIndicadoresPainel();
@@ -3075,36 +3076,85 @@ function rlValorMoeda(valor){
   return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(valor)||0);
 }
 
-function rlPodeEditarDataPeriodoPagamento(){return S?.t==='adm'&&SB_PROFILE?.tipo==='admin'&&EMAILS_ADMIN_GERAL_ACESSO_TECNICO.has(String(SB_PROFILE?.email||'').trim().toLowerCase());}
-async function rlSalvarDataPeriodoPagamento(input,usuario,dialog){
-  if(!rlPodeEditarDataPeriodoPagamento()){nfToast('Somente o perfil amos.gomes@metodotelecom.com.br pode alterar a data de contabilização.','erro');return;}
-  const chamadoId=String(input?.dataset?.id||''),chamado=D.ch.find(c=>String(c.id)===chamadoId);
-  if(!chamado){nfToast('Não foi possível localizar o chamado para ajustar a data.','erro');return;}
-  const dataOriginal=dataBrasilISO(dataEncerramentoChamado(chamado)),novaData=String(input.value||'');
-  if(novaData&&!/^\d{4}-\d{2}-\d{2}$/.test(novaData)){nfToast('Informe uma data válida.','erro');return;}
-  const dataAnterior=String(chamado.dataPeriodoPagamento||'');
-  if(novaData===dataAnterior||(!novaData&&!dataAnterior))return;
-  input.disabled=true;
+function rlPodeEditarDataPeriodoPagamento(){
+  return S?.t==='adm' && SB_PROFILE?.tipo==='admin' && SB_PROFILE?.ativo===true;
+}
+function rlFaixaDestinoDataPagamento(c){
+  const atual=dataBrasilISO(dataPeriodoPagamentoChamado(c));
+  let fim=RL_DT2_ATUAL;
+  if(!atual||!/^\d{4}-\d{2}-\d{2}$/.test(fim||''))return null;
+  for(let i=0;i<60;i++){
+    const faixa=rlProximoPeriodoUtil(fim,10);
+    if(!faixa.inicio||!faixa.fim||faixa.fim<=fim)return null;
+    if(faixa.inicio>atual)return faixa;
+    fim=faixa.fim;
+  }
+  return null;
+}
+function rlAjusteDataBotao(c){
+  if(!rlPodeEditarDataPeriodoPagamento()||c.st!=='concluida'||c.ap?.status!=='aprovado'||c.ex?.pagamentoExcluido)return '';
+  return '<button type="button" class="btn btn-s btn-data-pagamento" data-id="'+esc(c.id)+'" title="Alterar a data para o próximo período de pagamento">Alterar data de pagamento</button>';
+}
+async function rlMostrarHistoricoDataPagamento(dialog,c){
+  const area=dialog.querySelector('[data-historico]');
+  if(!area)return;
+  area.hidden=false;area.textContent='Carregando histórico...';
   try{
     await sbExigirSessaoAdmin();
-    const voltarDataOriginal=!novaData||novaData===dataOriginal;
-    if(voltarDataOriginal){
-      const {error}=await sbExecutarComSessaoAdmin(()=>SB.from('ajustes_periodo_pagamento').delete().eq('chamado_id',chamadoId));
-      if(error)throw error;
-      chamado.dataPeriodoPagamento='';
+    const {data,error}=await SB.from('historico_datas_pagamento')
+      .select('data_anterior,data_nova,motivo,alterado_por_nome,alterado_em')
+      .eq('chamado_id',c.id).order('alterado_em',{ascending:false});
+    if(error)throw error;
+    if(data?.length){
+      area.innerHTML='<h4>Histórico de alterações</h4>'+data.map(h=>'<p style="border-top:1px solid #dbe3ee;padding:9px 0"><b>'+esc(formatarDataBrasil(h.data_anterior))+' → '+esc(formatarDataBrasil(h.data_nova))+'</b><br>'+esc(h.alterado_por_nome)+' · '+esc(new Date(h.alterado_em).toLocaleString('pt-BR',{timeZone:'America/Recife'}))+'<br>Motivo: '+esc(h.motivo)+'</p>').join('');
     }else{
-      const {data,error}=await sbExecutarComSessaoAdmin(()=>SB.from('ajustes_periodo_pagamento').upsert({chamado_id:chamadoId,data_contabilizacao:novaData,alterado_por:SB_PROFILE.id,alterado_em:new Date().toISOString()},{onConflict:'chamado_id'}).select('chamado_id,data_contabilizacao').single());
-      if(error)throw error;
-      chamado.dataPeriodoPagamento=data?.data_contabilizacao||novaData;
+      const antigo=await SB.from('ajustes_periodo_pagamento').select('data_contabilizacao,alterado_por,alterado_em').eq('chamado_id',c.id).maybeSingle();
+      if(antigo.error)throw antigo.error;
+      const h=antigo.data;
+      area.innerHTML=h?'<h4>Último ajuste anterior</h4><p>'+esc(formatarDataBrasil(h.data_contabilizacao))+' · '+esc(sbNameById(h.alterado_por)||'Administrador')+' · '+esc(h.alterado_em?new Date(h.alterado_em).toLocaleString('pt-BR',{timeZone:'America/Recife'}):'Data não informada')+'</p>':'<p>Nenhuma alteração de data registrada.</p>';
     }
-    nfToast(voltarDataOriginal?'Data original restaurada; o chamado voltou ao período correspondente.':'Data alterada; o valor será contabilizado no período da nova data.','sucesso');
-    rRl(RL_DT1_ATUAL,RL_DT2_ATUAL,false,false);
-    dialog.close();
-  }catch(error){
-    sbShowError('Não foi possível alterar a data de contabilização do chamado',error);
-    input.value=dataAnterior||dataOriginal||'';
-    input.disabled=false;
-  }
+  }catch(err){area.textContent='Não foi possível carregar o histórico. '+(err.message||'');}
+}
+function rlAbrirAjusteDataPagamento(id,aoSalvar){
+  if(!rlPodeEditarDataPeriodoPagamento())return;
+  const c=D.ch.find(x=>String(x.id)===String(id));
+  if(!c||c.st!=='concluida'||c.ap?.status!=='aprovado'||c.ex?.pagamentoExcluido)return;
+  const anterior=dataBrasilISO(dataPeriodoPagamentoChamado(c)),faixa=rlFaixaDestinoDataPagamento(c);
+  if(!anterior||!faixa){nfToast('Selecione um período válido no relatório antes de ajustar a data.','aviso');return;}
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='width:min(580px,calc(100vw - 28px));max-height:88vh;overflow:auto;border:0;border-radius:16px;padding:22px;color:#16324f;background:#fff;box-shadow:0 24px 70px #0005;font-family:system-ui';
+  dialog.innerHTML='<form><h3 style="margin:0 0 8px">Alterar data de pagamento</h3><p><b>Protocolo '+esc(c.pr||'—')+'</b> · '+esc(c.si||'—')+'</p><p>Data atual de contabilização: <b>'+esc(formatarDataBrasil(anterior))+'</b><br>Próximo período: <b>'+esc(formatarDataBrasil(faixa.inicio))+' a '+esc(formatarDataBrasil(faixa.fim))+'</b></p><label style="display:block">Nova data de contabilização<input class="input" name="data" type="date" required min="'+esc(faixa.inicio)+'" max="'+esc(faixa.fim)+'" value="'+esc(faixa.inicio)+'" style="display:block;width:100%;margin:6px 0 14px"></label><label style="display:block">Motivo do ajuste<textarea class="input" name="motivo" required minlength="3" maxlength="2000" placeholder="Informe o motivo do fechamento de pagamento" style="display:block;width:100%;min-height:85px;margin-top:6px"></textarea></label><p style="font-size:12px;color:#526273">O valor aprovado será contabilizado no período da nova data. O encerramento original permanece no histórico operacional.</p><p class="erro" role="alert" style="color:#b91c1c"></p><button type="button" class="btn btn-s" data-historico-btn>Histórico de datas</button><section data-historico hidden></section><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:15px"><button type="button" class="btn btn-s" data-cancelar>Cancelar</button><button type="submit" class="btn btn-p" data-salvar>Confirmar alteração</button></div></form>';
+  document.body.append(dialog);
+  dialog.querySelector('[data-cancelar]').onclick=()=>dialog.close();
+  dialog.querySelector('[data-historico-btn]').onclick=()=>void rlMostrarHistoricoDataPagamento(dialog,c);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.querySelector('form').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,btn=dialog.querySelector('[data-salvar]'),erro=dialog.querySelector('.erro');
+    const data=form.elements.data.value,motivo=form.elements.motivo.value.trim();
+    if(!rlPodeEditarDataPeriodoPagamento()||motivo.length<3||!data||data<faixa.inicio||data>faixa.fim){
+      erro.textContent='Informe uma data do próximo período e o motivo.';return;
+    }
+    btn.disabled=true;btn.textContent='Salvando...';erro.textContent='';
+    try{
+      await sbExigirSessaoAdmin();
+      const {data:resultado,error}=await SB.rpc('ajustar_data_pagamento_atividade',{
+        p_chamado_id:c.id,p_data:data,p_motivo:motivo,p_data_anterior:anterior,
+        p_periodo_inicio:faixa.inicio,p_periodo_fim:faixa.fim
+      });
+      if(error)throw error;
+      if(resultado?.data_contabilizacao!==data||!resultado?.historico_id)throw new Error('O servidor não confirmou o ajuste. Atualize o relatório.');
+      c.dataPeriodoPagamento=data;
+      lsSet('dd',D);
+      dialog.close();
+      rRl(RL_DT1_ATUAL,RL_DT2_ATUAL,false,false);
+      if(typeof aoSalvar==='function')aoSalvar();
+      else if(el('m-pl')?.classList.contains('a')&&PLU===c.te)opPl(PLU,PL_FOCO_ID);
+      nfToast('Data de pagamento alterada e registrada no histórico.','sucesso');
+    }catch(err){erro.textContent=err?.message||'Não foi possível salvar a alteração.';}
+    finally{btn.disabled=false;btn.textContent='Confirmar alteração';}
+  };
+  dialog.showModal();
 }
 function rlAbrirChamadosProximoPeriodo(usuario){
   const faixa=rlProximoPeriodoUtil(RL_DT2_ATUAL,10);
@@ -3114,24 +3164,17 @@ function rlAbrirChamadosProximoPeriodo(usuario){
     const data=dataBrasilISO(dataPeriodoPagamentoChamado(c));
     return !!data&&data>=faixa.inicio&&data<=faixa.fim;
   })).filter(c=>!c.ex?.pagamentoExcluido&&c.ap?.status==='aprovado');
-  const total=totalAprovadoServicos(chamados);
-  const podeAjustarData=rlPodeEditarDataPeriodoPagamento();
-  const ajudaData=podeAjustarData?'<p class="info" style="margin-top:10px">Altere a data para mover este serviço ao período anterior ou posterior correspondente. A alteração só está habilitada para os perfis Amós Gomes e Marilia Silva. Para desfazer, selecione a data original.</p>':'';
-  const linhas=chamados.map(c=>{
-    const data=dataPeriodoPagamentoChamado(c),dataISO=dataBrasilISO(data),dataOriginal=dataBrasilISO(dataEncerramentoChamado(c));
-    const controleData=podeAjustarData?'<input type="date" class="input rl-ajuste-data-periodo" data-id="'+esc(c.id)+'" value="'+esc(dataISO)+'" aria-label="Alterar data de contabilização do protocolo '+esc(c.pr||'')+'" title="A data escolhida define o período que receberá este valor" style="min-width:145px;padding:5px">':esc(data?formatarDataBrasil(data):'—');
-    return '<tr><td>'+esc(c.pr||'—')+'</td><td>'+esc(c.si||'—')+'</td><td>'+controleData+'</td><td>'+esc(c.ex?.atv?.split('|')[0]||c.atividadeServico||'—')+'</td><td style="text-align:right">'+esc(rlValorMoeda(valorAprovadoServico(c)))+'</td></tr>';
-  }).join('');
-    const dialog=document.createElement('dialog');
-  dialog.style.cssText='width:min(900px,calc(100vw - 28px));max-height:88vh;overflow:auto;border:0;border-radius:16px;padding:20px;box-shadow:0 24px 70px #0005;color:#16324f';
-  dialog.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><h3 style="margin:0">Chamados aprovados do próximo período</h3><p style="margin:5px 0 0;color:#526273">'+esc(nt(usuario))+' · '+esc(formatarDataBrasil(faixa.inicio))+' a '+esc(formatarDataBrasil(faixa.fim))+'</p></div><button type="button" class="btn btn-s" data-fechar>Fechar</button></div>'+ajudaData+
-    (chamados.length?'<div style="overflow:auto;margin-top:14px"><table class="table"><thead><tr><th>Protocolo</th><th>Site / Cliente</th><th>'+(podeAjustarData?'Data para contabilização':'Data')+'</th><th>Serviço</th><th>Valor</th></tr></thead><tbody>'+linhas+'</tbody><tfoot><tr><th colspan="4" style="text-align:right">Total aprovisionado</th><th style="text-align:right">'+esc(rlValorMoeda(total))+'</th></tr></tfoot></table></div>':'<div class="empty">Nenhum chamado aprovado neste próximo período.</div>');
-  dialog.querySelectorAll('.rl-ajuste-data-periodo').forEach(input=>input.addEventListener('change',()=>void rlSalvarDataPeriodoPagamento(input,usuario,dialog)));
-  dialog.querySelector('[data-fechar]').addEventListener('click',()=>dialog.close());
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='width:min(1000px,calc(100vw - 28px));max-height:88vh;overflow:auto;border:0;border-radius:16px;padding:20px;box-shadow:0 24px 70px #0005;color:#16324f';
+  const linhas=chamados.map(c=>'<tr><td>'+esc(c.pr||'—')+'</td><td>'+esc(c.si||'—')+'</td><td>'+esc(formatarDataBrasil(dataPeriodoPagamentoChamado(c)))+'</td><td>'+esc(rlValorMoeda(valorAprovadoServico(c)))+'</td><td>'+rlAjusteDataBotao(c)+'</td></tr>').join('');
+  dialog.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px"><div><h3>Chamados aprovados do próximo período</h3><p>'+esc(nt(usuario))+' · '+esc(formatarDataBrasil(faixa.inicio))+' a '+esc(formatarDataBrasil(faixa.fim))+'</p></div><button type="button" class="btn btn-s" data-fechar>Fechar</button></div>'+
+    (chamados.length?'<div style="overflow:auto"><table class="table"><thead><tr><th>Protocolo</th><th>Site / Cliente</th><th>Data de pagamento</th><th>Valor</th><th>Ações</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p><b>Total aprovisionado: '+esc(rlValorMoeda(totalAprovadoServicos(chamados)))+'</b></p>':'<p class="empty">Nenhum chamado aprovado neste próximo período.</p>');
+  dialog.querySelector('[data-fechar]').onclick=()=>dialog.close();
+  dialog.querySelectorAll('.btn-data-pagamento').forEach(b=>b.onclick=()=>rlAbrirAjusteDataPagamento(b.dataset.id,()=>{dialog.close();rlAbrirChamadosProximoPeriodo(usuario);}));
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  document.body.append(dialog);
-  dialog.showModal();
+  document.body.append(dialog);dialog.showModal();
 }
+
 
 function rlPedidoHtml(usuario){
   const perfil=D.tc.find(t=>t.u===usuario),pedidoSalvo=perfil?RL_PEDIDOS_APROVACAO.get(perfil._id):null;
@@ -3411,13 +3454,21 @@ function abrirDetalheRelatorioServicos(usuario,tipo){
  if(S?.t!=='adm')return;
  PLU=usuario;
  let chamados=D.ch.filter(c=>c.te===usuario&&c.st==='concluida');
- if(RL_DT1_ATUAL)chamados=chamados.filter(c=>dataBrasilISO(dataEncerramentoChamado(c))>=RL_DT1_ATUAL&&!!dataEncerramentoChamado(c));
- if(RL_DT2_ATUAL)chamados=chamados.filter(c=>dataBrasilISO(dataEncerramentoChamado(c))<=RL_DT2_ATUAL&&!!dataEncerramentoChamado(c));
+ chamados=chamados.filter(c=>{const data=dataBrasilISO(dataPeriodoPagamentoChamado(c));return !!data&&(!RL_DT1_ATUAL||data>=RL_DT1_ATUAL)&&(!RL_DT2_ATUAL||data<=RL_DT2_ATUAL);});
  chamados=servicosPagamentoUnicos(chamados).filter(c=>!c.ex?.pagamentoExcluido);
  const aprovados=tipo==='aprovados',alvos=chamados.filter(c=>aprovados?c.ap?.status==='aprovado':c.ap?.status!=='aprovado');
  const tecnico=D.tc.find(t=>t.u===usuario),dialog=document.createElement('dialog');
  dialog.style.cssText='width:min(900px,calc(100vw - 28px));max-height:88vh;overflow:auto;border:0;border-radius:16px;padding:20px;box-shadow:0 24px 70px #0005;color:#16324f';
  dialog.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">'+(aprovados?'✅ Serviços aprovados':'🕒 Serviços não aprovados')+' — '+esc(tecnico?.n||nt(usuario))+'</h3><button type="button" class="btn btn-s fechar-rel-servicos">Fechar</button></div><p class="info">Período: '+esc(RL_DT1_ATUAL||'início')+' a '+esc(RL_DT2_ATUAL||'atual')+'</p>'+(alvos.length?alvos.map(c=>'<article class="os"><div class="os-h"><b>Protocolo '+esc(c.pr||'—')+' — '+esc(c.si||'Cliente não informado')+'</b><span class="badge '+(c.ap?.status==='aprovado'?'b-concluida':c.ap?.status==='rejeitado'?'b-recusado':'b-pendente')+'">'+(c.ap?.status==='aprovado'?'Aprovado':c.ap?.status==='rejeitado'?'Rejeitado':'Pendente')+'</span></div><div class="os-r"><b>Serviço:</b> '+esc(c.ex?.atv?.split('|')[0]||c.atividadeServico||nomeSkill(skillChamado(c)))+' &nbsp; <b>Valor:</b> '+esc(c.ex?.total||'—')+' &nbsp; <b>Encerrado:</b> '+esc(dataEncerramentoChamado(c)?formatarDataBrasil(dataEncerramentoChamado(c)):'—')+'</div>'+(c.ap?.status==='rejeitado'&&c.ap?.obs?'<div class="info"><b>Motivo da rejeição:</b> '+esc(c.ap.obs)+'</div>':'')+(!aprovados?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn btn-g btn-rl-aprovar" data-id="'+esc(c.id)+'">✅ Aprovar serviço</button><button type="button" class="btn btn-r btn-rl-rejeitar" data-id="'+esc(c.id)+'">❌ Rejeitar serviço</button></div>':'')+'</article>').join(''):'<div class="empty">Nenhum serviço '+(aprovados?'aprovado':'não aprovado')+' neste período.</div>');
+ if(aprovados){
+   [...dialog.querySelectorAll('article.os')].forEach((artigo,i)=>{
+     const chamado=alvos[i],html=rlAjusteDataBotao(chamado);
+     if(!html)return;
+     const acoes=document.createElement('div');acoes.style.cssText='margin-top:8px';
+     acoes.innerHTML=html;artigo.append(acoes);
+     acoes.querySelector('button').onclick=()=>rlAbrirAjusteDataPagamento(chamado.id,()=>{dialog.close();abrirDetalheRelatorioServicos(usuario,tipo);});
+   });
+ }
  const filtroProtocolo=document.createElement('div');
  filtroProtocolo.style.cssText='display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:10px 0';
  filtroProtocolo.innerHTML='<div style="flex:1;min-width:220px"><label for="busca-rel-servicos" style="display:block;font-size:12px;font-weight:650;margin-bottom:5px">Buscar protocolo encerrado</label><input id="busca-rel-servicos" type="search" class="input" placeholder="Digite o número do protocolo" autocomplete="off"></div><button type="button" class="btn btn-p" aria-label="Pesquisar protocolos encerrados" title="Pesquisar protocolos encerrados">🔍 Buscar</button><small class="status-busca" aria-live="polite"></small>';
@@ -3832,10 +3883,11 @@ function opPl(u, focoId=null) {
     const termosProtocolo=[c.pr,identificacaoOs(c),c.sdm,c.osPeConectado,c.osPeconectado,c.os,c.protocolo,c.numeroProtocolo,c.numeroMetodo,c.numero_metodo,c.id,textoEncerramento].filter(Boolean).join(' ');
     const fechamento=dataEncerramentoChamado(c),dataFechamento=dataBrasilISO(dataPeriodoPagamentoChamado(c));
     const emPeriodo=!!PL_FOCO_ID||(!RL_DT1_ATUAL&&!RL_DT2_ATUAL)||!!dataFechamento&&(!RL_DT1_ATUAL||dataFechamento>=RL_DT1_ATUAL)&&(!RL_DT2_ATUAL||dataFechamento<=RL_DT2_ATUAL);
-    return `<tr data-periodo="${emPeriodo?'1':'0'}" data-protocolo="${escM(termosProtocolo)}"><td><button type="button" class="pl-protocolo-link" data-id="${escM(c.id)}" title="Abrir máscara de encerramento e ações" style="border:0;background:transparent;color:#174a8b;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0">${esc(c.pr||'—')}</button></td><td>${esc(c.si||'—')}</td><td>${ex.co || '—'}</td><td>${ex.cd || '—'}</td><td>${ex.cr || '—'}</td><td>${dtexec}</td><td>${atvNome}</td><td>${misc}</td><td>${qtd}</td><td>${ex.km || '—'}</td><td>${ex.vkm || '—'}</td><td>—</td><td>${ex.tmat || '—'}</td><td>${ex.vatv || '—'}</td><td>${ex.total || '—'}</td><td class="pl-observacao">${valorInfo(removerBlocosDuplicados(ex.relatorio || ex.obs))}</td><td>${apBadge}${ex.valorCorrigido!=null?'<br><small>Valor corrigido</small>':''}</td>${S?.t==='adm'?`<td class="pl-acoes"><div class="pl-acoes-lista">${!ex.pagamentoExcluido?`<button class="btn btn-g btn-ap-servico" data-id="${c.id}" data-status="aprovado" ${ap.status==='aprovado'?'disabled':''}>Aprovar</button><button class="btn btn-r btn-ap-servico" data-id="${c.id}" data-status="rejeitado" ${ap.status==='rejeitado'&&!correcaoReenviada?'disabled':''}>Rejeitar</button>`:''}${podeGerirValoresParceiros()?`${ex.pagamentoExcluido?`<button class="btn btn-s btn-valor-parceiro" data-id="${c.id}" data-acao="restaurar">Restaurar valor</button>`:`<button class="btn btn-p btn-valor-parceiro" data-id="${c.id}" data-acao="corrigir">Corrigir valor</button><button class="btn btn-r btn-valor-parceiro" data-id="${c.id}" data-acao="excluir">Excluir valor</button>`}<button class="btn btn-s btn-valor-parceiro" data-id="${c.id}" data-acao="historico">Histórico</button>`:''}</div>${esc(ex.pagamentoMotivo||'')}</td>`:''}</tr>`;
+    return `<tr data-periodo="${emPeriodo?'1':'0'}" data-protocolo="${escM(termosProtocolo)}"><td><button type="button" class="pl-protocolo-link" data-id="${escM(c.id)}" title="Abrir máscara de encerramento e ações" style="border:0;background:transparent;color:#174a8b;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0">${esc(c.pr||'—')}</button></td><td>${esc(c.si||'—')}</td><td>${ex.co || '—'}</td><td>${ex.cd || '—'}</td><td>${ex.cr || '—'}</td><td>${dtexec}</td><td>${atvNome}</td><td>${misc}</td><td>${qtd}</td><td>${ex.km || '—'}</td><td>${ex.vkm || '—'}</td><td>—</td><td>${ex.tmat || '—'}</td><td>${ex.vatv || '—'}</td><td>${ex.total || '—'}</td><td class="pl-observacao">${valorInfo(removerBlocosDuplicados(ex.relatorio || ex.obs))}</td><td>${apBadge}${ex.valorCorrigido!=null?'<br><small>Valor corrigido</small>':''}</td>${S?.t==='adm'?`<td class="pl-acoes"><div class="pl-acoes-lista">${rlAjusteDataBotao(c)}${!ex.pagamentoExcluido?`<button class="btn btn-g btn-ap-servico" data-id="${c.id}" data-status="aprovado" ${ap.status==='aprovado'?'disabled':''}>Aprovar</button><button class="btn btn-r btn-ap-servico" data-id="${c.id}" data-status="rejeitado" ${ap.status==='rejeitado'&&!correcaoReenviada?'disabled':''}>Rejeitar</button>`:''}${podeGerirValoresParceiros()?`${ex.pagamentoExcluido?`<button class="btn btn-s btn-valor-parceiro" data-id="${c.id}" data-acao="restaurar">Restaurar valor</button>`:`<button class="btn btn-p btn-valor-parceiro" data-id="${c.id}" data-acao="corrigir">Corrigir valor</button><button class="btn btn-r btn-valor-parceiro" data-id="${c.id}" data-acao="excluir">Excluir valor</button>`}<button class="btn btn-s btn-valor-parceiro" data-id="${c.id}" data-acao="historico">Histórico</button>`:''}</div>${esc(ex.pagamentoMotivo||'')}</td>`:''}</tr>`;
   }).join('');
 
   el('pl-tb-body').innerHTML = rows;
+  el('pl-tb-body').querySelectorAll('.btn-data-pagamento').forEach(b=>b.onclick=()=>rlAbrirAjusteDataPagamento(b.dataset.id));
   el('pl-tb-body').querySelectorAll('.pl-protocolo-link').forEach(botao=>botao.addEventListener('click',()=>abrirMascaraEncerramentoPagamento(botao.dataset.id)));
   if(PL_FOCO_ID){
     const chamadoFoco=D.ch.find(c=>String(c.id)===PL_FOCO_ID);
