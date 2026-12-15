@@ -3454,13 +3454,21 @@ function abrirDetalheRelatorioServicos(usuario,tipo){
  if(S?.t!=='adm')return;
  PLU=usuario;
  let chamados=D.ch.filter(c=>c.te===usuario&&c.st==='concluida');
- if(RL_DT1_ATUAL)chamados=chamados.filter(c=>dataBrasilISO(dataEncerramentoChamado(c))>=RL_DT1_ATUAL&&!!dataEncerramentoChamado(c));
- if(RL_DT2_ATUAL)chamados=chamados.filter(c=>dataBrasilISO(dataEncerramentoChamado(c))<=RL_DT2_ATUAL&&!!dataEncerramentoChamado(c));
+ chamados=chamados.filter(c=>{const data=dataBrasilISO(dataPeriodoPagamentoChamado(c));return !!data&&(!RL_DT1_ATUAL||data>=RL_DT1_ATUAL)&&(!RL_DT2_ATUAL||data<=RL_DT2_ATUAL);});
  chamados=servicosPagamentoUnicos(chamados).filter(c=>!c.ex?.pagamentoExcluido);
  const aprovados=tipo==='aprovados',alvos=chamados.filter(c=>aprovados?c.ap?.status==='aprovado':c.ap?.status!=='aprovado');
  const tecnico=D.tc.find(t=>t.u===usuario),dialog=document.createElement('dialog');
  dialog.style.cssText='width:min(900px,calc(100vw - 28px));max-height:88vh;overflow:auto;border:0;border-radius:16px;padding:20px;box-shadow:0 24px 70px #0005;color:#16324f';
  dialog.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">'+(aprovados?'✅ Serviços aprovados':'🕒 Serviços não aprovados')+' — '+esc(tecnico?.n||nt(usuario))+'</h3><button type="button" class="btn btn-s fechar-rel-servicos">Fechar</button></div><p class="info">Período: '+esc(RL_DT1_ATUAL||'início')+' a '+esc(RL_DT2_ATUAL||'atual')+'</p>'+(alvos.length?alvos.map(c=>'<article class="os"><div class="os-h"><b>Protocolo '+esc(c.pr||'—')+' — '+esc(c.si||'Cliente não informado')+'</b><span class="badge '+(c.ap?.status==='aprovado'?'b-concluida':c.ap?.status==='rejeitado'?'b-recusado':'b-pendente')+'">'+(c.ap?.status==='aprovado'?'Aprovado':c.ap?.status==='rejeitado'?'Rejeitado':'Pendente')+'</span></div><div class="os-r"><b>Serviço:</b> '+esc(c.ex?.atv?.split('|')[0]||c.atividadeServico||nomeSkill(skillChamado(c)))+' &nbsp; <b>Valor:</b> '+esc(c.ex?.total||'—')+' &nbsp; <b>Encerrado:</b> '+esc(dataEncerramentoChamado(c)?formatarDataBrasil(dataEncerramentoChamado(c)):'—')+'</div>'+(c.ap?.status==='rejeitado'&&c.ap?.obs?'<div class="info"><b>Motivo da rejeição:</b> '+esc(c.ap.obs)+'</div>':'')+(!aprovados?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn btn-g btn-rl-aprovar" data-id="'+esc(c.id)+'">✅ Aprovar serviço</button><button type="button" class="btn btn-r btn-rl-rejeitar" data-id="'+esc(c.id)+'">❌ Rejeitar serviço</button></div>':'')+'</article>').join(''):'<div class="empty">Nenhum serviço '+(aprovados?'aprovado':'não aprovado')+' neste período.</div>');
+ if(aprovados){
+   [...dialog.querySelectorAll('article.os')].forEach((artigo,i)=>{
+     const chamado=alvos[i],html=rlAjusteDataBotao(chamado);
+     if(!html)return;
+     const acoes=document.createElement('div');acoes.style.cssText='margin-top:8px';
+     acoes.innerHTML=html;artigo.append(acoes);
+     acoes.querySelector('button').onclick=()=>rlAbrirAjusteDataPagamento(chamado.id,()=>{dialog.close();abrirDetalheRelatorioServicos(usuario,tipo);});
+   });
+ }
  const filtroProtocolo=document.createElement('div');
  filtroProtocolo.style.cssText='display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:10px 0';
  filtroProtocolo.innerHTML='<div style="flex:1;min-width:220px"><label for="busca-rel-servicos" style="display:block;font-size:12px;font-weight:650;margin-bottom:5px">Buscar protocolo encerrado</label><input id="busca-rel-servicos" type="search" class="input" placeholder="Digite o número do protocolo" autocomplete="off"></div><button type="button" class="btn btn-p" aria-label="Pesquisar protocolos encerrados" title="Pesquisar protocolos encerrados">🔍 Buscar</button><small class="status-busca" aria-live="polite"></small>';
