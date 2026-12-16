@@ -6567,6 +6567,30 @@ sv = function(){
 };
 ss = function(){ lsSet('ss',S); };
 
+// Encerra a sessão depois de 10 minutos sem interação no portal.
+const DT_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+let DT_IDLE_TIMER = null;
+function dtPararLogoutInatividade(){
+  clearTimeout(DT_IDLE_TIMER);
+  DT_IDLE_TIMER = null;
+}
+function dtRegistrarAtividade(){
+  if(!SB_PROFILE){dtPararLogoutInatividade();return;}
+  clearTimeout(DT_IDLE_TIMER);
+  DT_IDLE_TIMER = setTimeout(async()=>{
+    DT_IDLE_TIMER = null;
+    if(!SB_PROFILE)return;
+    await logout();
+    // Ao sair do modo de acesso ao perfil técnico, o administrador continua
+    // autenticado no próprio perfil e recebe um novo prazo de inatividade.
+    if(SB_PROFILE)dtRegistrarAtividade();
+  },DT_IDLE_TIMEOUT_MS);
+}
+['pointerdown','keydown','touchstart','scroll','mousemove'].forEach(tipo=>{
+  document.addEventListener(tipo,dtRegistrarAtividade,{passive:true});
+});
+
+
 showLogin = (function(original){
   return function(t){ original(t); const lu=el('lu'); if(lu){lu.type='email'; lu.placeholder='E-mail'; const lab=lu.closest('.form-group')?.querySelector('.label'); if(lab) lab.textContent='E-mail';} if(el('ls')) el('ls').textContent='Entre com seu e-mail e senha do Supabase'; };
 })(showLogin);
@@ -6636,7 +6660,7 @@ doLogin = async function(){
     if(loginType==='log') S={t:'log',n:p.nome,u:p.usuario,_id:p.id};
     else if(loginType==='adm') S={t:'adm',n:p.nome,u:p.usuario,p:!!p.admin_geral,_id:p.id};
     else S={t:'tec',n:p.nome,u:p.usuario,r:p.regiao,_id:p.id};
-    localStorage.setItem('dt_portal',loginType);ss();
+    localStorage.setItem('dt_portal',loginType);ss();dtRegistrarAtividade();
     sbSetConnectionBadge('Acesso confirmado; carregando dados...',true);
     if(S.t==='log')enterLog();else if(S.t==='adm')enterAdm();else {enterTec();nfAbrirChamadoNotificado();}
     sbCarregarDadosAposAutenticacao({semearAdmin:S.t==='adm'});
@@ -6644,7 +6668,7 @@ doLogin = async function(){
   finally{ if(btn){btn.disabled=false;btn.textContent='Entrar';} }
 };
 
-logout = async function(){ if(SB_PROFILE?.tipo==='tecnico') await nfEncerrarPresencaTecnico(); if(SB_PROFILE?.tipo==='tecnico'&&window.nfDesativarPushAoSair){try{await window.nfDesativarPushAoSair();}catch{console.warn('Alerta não removido do servidor ao sair.');}} await SB.auth.signOut({scope:'local'}); SB_PROFILE=null; S=null; lsRemove('ss'); localStorage.removeItem('dt_portal'); goHome(); sbSetConnectionBadge('Desconectado', false); };
+logout = async function(){ dtPararLogoutInatividade(); if(SB_PROFILE?.tipo==='tecnico') await nfEncerrarPresencaTecnico(); if(SB_PROFILE?.tipo==='tecnico'&&window.nfDesativarPushAoSair){try{await window.nfDesativarPushAoSair();}catch{console.warn('Alerta não removido do servidor ao sair.');}} await SB.auth.signOut({scope:'local'}); SB_PROFILE=null; S=null; lsRemove('ss'); localStorage.removeItem('dt_portal'); goHome(); sbSetConnectionBadge('Desconectado', false); };
 
 logout = (function(sairNormal){
   return async function(){
@@ -6856,6 +6880,7 @@ async function sbRestoreSession(){
     const portal=localStorage.getItem('dt_portal');
     const modoTecnico=portal==='tec'&&(p.tipo==='tecnico'||p.tambem_tecnico===true);
     SB_PROFILE=modoTecnico&&p.tipo!=='tecnico'?{...p,tipo:'tecnico'}:p;
+     dtRegistrarAtividade();
     const temLogistica=p.tipo==='admin'||p.tipo==='logistica'||(Array.isArray(p.areas)&&p.areas.includes('logistica'));
     if(portal==='log'&&temLogistica) S={t:'log',n:p.nome,u:p.usuario,_id:p.id};
     else if(modoTecnico) S={t:'tec',n:p.nome,u:p.usuario,r:p.regiao,_id:p.id};
