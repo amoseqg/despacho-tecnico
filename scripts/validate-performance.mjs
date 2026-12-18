@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {performance} from 'node:perf_hooks';
+const src=fs.readFileSync('app.part3','utf8');
+const fn=n=>{const start=src.search(new RegExp('(?:async )?function '+n+'\\('));if(start<0)throw Error(n);const end=src.indexOf('\n}',start);return src.slice(start,end+2);};
+const context=vm.createContext({D:{ch:[]},Date,Set,Map,Number,String,Array,console,JANELA_REINCIDENCIA_MS:30*86400000});
+for(const n of ['dataChamadoMs','numeroRamalChamado','chamadoDispensaRamal','chaveCircuitoReincidencia','mesmoIdentificadorReincidencia','campoRamalNecessario','nfIndexarHistoricoReincidencia','historicoAnteriorCircuito','sbConsultarReincidencias'])vm.runInContext(fn(n),context);
+vm.runInContext("function numeroCircuito(v){return (String(v || '').match(/\\d+/g)||[]).join('');} function normalizarCircuito(v){return String(v||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');} function normalizarChaveEstoque(v){return String(v||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('pt-BR').trim().replace(/\\s+/g,' ');} function skillChamado(c){return c?.atividadeServico==='vistoria'?'vistoria':(c?.skill||'');}",context);
+vm.runInContext("function historicoAnteriorCircuitoAnterior(c){\n  const chave=chaveCircuitoReincidencia(c);\n  const abertura=dataChamadoMs(c);\n  if(!chave||chave==='circuito:'||!abertura)return null;\n  const anteriores=D.ch.filter(x=>x.id!==c.id&&x.st==='concluida'&&mesmoIdentificadorReincidencia(c,x))\n    .map(x=>({chamado:x,data:dataChamadoMs(x,true)}))\n    .filter(x=>x.data&&x.data<=abertura&&abertura-x.data<JANELA_REINCIDENCIA_MS)\n    .sort((a,b)=>b.data-a.data);\n  return anteriores[0]||null;\n}",context);
+let state=987;const random=()=>((state=(state*1664525+1013904223)>>>0)/2**32);
+const date=d=>new Date(Date.UTC(2026,9,1)+d*86400000).toISOString();
+const pick=a=>a[Math.floor(random()*a.length)];
+for(let i=0;i<1673;i++){const day=Math.floor(random()*90),n=Math.floor(random()*120);context.D.ch.push({id:'ch'+i,ci:pick(['SGI '+n,'LIO '+n,'ABC','',String(n)]),ramal:pick(['',String(3450+(n%60)),'(81) 3450-'+n]),de:pick(['','ramal: 9981','vistoria','dados']),skill:pick(['voz','dados','vistoria','wifi']),operadora:pick(['Vectra','Método','Um Telecom','']),abertura:pick(['Vectra','Método','']),cr:date(day),cc:date(day+Math.floor(random()*4)),st:pick(['concluida','concluida','concluida','andamento','pendente'])});}
+const all=context.D.ch;const ref=x=>x?x.chamado.id+'@'+x.data:null;
+let start=performance.now();const expected=all.map(c=>ref(context.historicoAnteriorCircuitoAnterior(c)));const before=performance.now()-start;
+start=performance.now();const indexed=context.nfIndexarHistoricoReincidencia(all);const actual=all.map(c=>ref(context.historicoAnteriorCircuito(c,indexed(c))));const after=performance.now()-start;
+assert.deepEqual(actual,expected,'same results for all synthetic calls');
+console.log('Reincidência: '+all.length+' casos, resultados iguais; '+before.toFixed(0)+'ms anterior vs '+after.toFixed(0)+'ms otimizado (amostra sintética).');
+const sample=Array.from({length:83},(_,i)=>({id:'ch'+i}));
+const req=[];context.SB={rpc:async(name,args)=>{req.push(name);if(name==='obter_reincidencias_lote')return {data:args.p_chamado_ids.filter(id=>Number(id.slice(2))%2===0).map(id=>({chamado_id:id,protocolo_anterior:'ANT-'+id})),error:null};throw Error('unexpected call');}};
+await context.sbConsultarReincidencias(sample);assert.equal(req.length,3);for(const c of sample)assert.equal(c._reincidenciaServidor?.protocolo_anterior,Number(c.id.slice(2))%2===0?'ANT-'+c.id:undefined);
+assert.ok(!('chamado_id' in sample[0]._reincidenciaServidor));
+context.SB={rpc:async(name,args)=>name==='obter_reincidencias_lote'?{data:null,error:{code:'PGRST202'}}:{data:args.p_chamado_id==='ch0'?[{protocolo_anterior:'ANT-ch0'}]:[],error:null}};
+await context.sbConsultarReincidencias(sample.slice(0,2));assert.equal(sample[0]._reincidenciaServidor.protocolo_anterior,'ANT-ch0');assert.equal(sample[1]._reincidenciaServidor,null);
+context.SB={rpc:async()=>({data:null,error:new Error('Falha')})};await assert.rejects(()=>context.sbConsultarReincidencias(sample.slice(0,1)),/Falha/);
+console.log('RPC: 83 chamados, três lotes; ausência de histórico, fallback e propagação de erro validados.');
+const html=Buffer.concat(['app.part1a','app.part1b','app.part2','app.part3'].map((name,i)=>{const b=fs.readFileSync(name);return i<3&&b.at(-1)===10?b.subarray(0,-1):b})).toString('utf8');
+for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)){if(m[1])new Function(m[1]);}
+console.log('HTML e todos os scripts internos válidos.');

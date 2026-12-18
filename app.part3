@@ -2221,15 +2221,33 @@ function atualizarCampoRamalChamado(){
   box.classList.toggle('hidden',!mostrar);campo.required=false;
   if(!mostrar)campo.value='';
 }
-function historicoAnteriorCircuito(c){
+// Índice temporário por identificação, reconstruído a cada cálculo de indicadores.
+function nfIndexarHistoricoReincidencia(chamados){
+  const circuitos=new Map(),ramais=new Map(),ordem=new Map();
+  const adicionar=(mapa,chave,c)=>{if(!chave)return;if(!mapa.has(chave))mapa.set(chave,[]);mapa.get(chave).push(c);};
+  const circuito=c=>numeroCircuito(c?.ci)||normalizarCircuito(c?.ci);
+  const ramal=c=>campoRamalNecessario(skillChamado(c),c?.operadora||c?.abertura)?numeroRamalChamado(c):'';
+  chamados.forEach((c,i)=>{
+    if(c.st!=='concluida')return;
+    ordem.set(c,i);
+    adicionar(circuitos,circuito(c),c);
+    adicionar(ramais,ramal(c),c);
+  });
+  return c=>[...new Set([...(circuitos.get(circuito(c))||[]),...(ramais.get(ramal(c))||[])])].sort((a,b)=>ordem.get(a)-ordem.get(b));
+}
+function historicoAnteriorCircuito(c,candidatos=D.ch){
   const chave=chaveCircuitoReincidencia(c);
   const abertura=dataChamadoMs(c);
   if(!chave||chave==='circuito:'||!abertura)return null;
-  const anteriores=D.ch.filter(x=>x.id!==c.id&&x.st==='concluida'&&mesmoIdentificadorReincidencia(c,x))
-    .map(x=>({chamado:x,data:dataChamadoMs(x,true)}))
-    .filter(x=>x.data&&x.data<=abertura&&abertura-x.data<JANELA_REINCIDENCIA_MS)
-    .sort((a,b)=>b.data-a.data);
-  return anteriores[0]||null;
+  let melhor=null;
+  for(const x of candidatos){
+    if(x.id===c.id||x.st!=='concluida')continue;
+    const data=dataChamadoMs(x,true);
+    if(!data||data>abertura||abertura-data>=JANELA_REINCIDENCIA_MS)continue;
+    if(melhor&&data<=melhor.data)continue;
+    if(mesmoIdentificadorReincidencia(c,x))melhor={chamado:x,data};
+  }
+  return melhor;
 }
 function infoReincidencia(c){
   const usaRamal=campoRamalNecessario(skillChamado(c),c?.operadora||c?.abertura);
@@ -2309,8 +2327,8 @@ function dadosIndicadoresTecnicos(){
   const inicioPainel=inicioIndicadoresPainel();
   const perdas=[];
   D.ch.forEach(c=>{if(!chamadoVisivel(c)||c.st!=='concluida'||!c.am||!c.cc)return;const inicio=new Date(c.am).getTime(),fim=new Date(c.cc).getTime();const avaliacao=avaliacaoPrazoDashboard(c);if(avaliacao&&fim>=inicioPainel&&avaliacao.duracao>LIMITE_PRAZO_MS)perdas.push({chamado:c,duracao:avaliacao.duracao});});
-  const reincidencias=[];
-  D.ch.forEach(c=>{if(!chamadoVisivel(c)||dataChamadoMs(c)<inicioPainel)return;const anterior=historicoAnteriorCircuito(c);if(anterior)reincidencias.push({chamado:c,anterior:anterior.chamado,intervalo:dataChamadoMs(c)-anterior.data});});
+  const reincidencias=[],candidatosReincidencia=nfIndexarHistoricoReincidencia(D.ch);
+  D.ch.forEach(c=>{if(!chamadoVisivel(c)||dataChamadoMs(c)<inicioPainel)return;const anterior=historicoAnteriorCircuito(c,candidatosReincidencia(c));if(anterior)reincidencias.push({chamado:c,anterior:anterior.chamado,intervalo:dataChamadoMs(c)-anterior.data});});
   return {perdas,reincidencias};
 }
 
@@ -3678,8 +3696,14 @@ function rRl(dt1, dt2, forcarExibicao, carregarPedidos=true) {
     else { porTec[c.te] = { nome: nt(c.te), regiao: c.re, chamados: [c] }; }
   });
 
+  // Reutiliza apenas dentro desta renderização; nenhuma regra de pagamento é alterada.
+  const resumosFinanceiros=new Map();
+  const resumoFinanceiro=u=>{
+    if(!resumosFinanceiros.has(u))resumosFinanceiros.set(u,rlResumoFinanceiroTecnico(u,periodoInicio,periodoFim,chamados));
+    return resumosFinanceiros.get(u);
+  };
   const tecnicosComSaldoAprovado=D.tc.filter(t=>{
-    return rlResumoFinanceiroTecnico(t.u,periodoInicio,periodoFim,chamados).saldoHistorico>0;
+    return resumoFinanceiro(t.u).saldoHistorico>0;
   }).map(t=>t.u);
   const tecnicos = Array.from(new Set([...Object.keys(porTec).filter(u => porTec[u].chamados.length > 0),...chamadosProximoPeriodo.map(c=>c.te).filter(Boolean),...tecnicosComSaldoAprovado]));
 
@@ -3700,7 +3724,7 @@ function rRl(dt1, dt2, forcarExibicao, carregarPedidos=true) {
     const validacaoTecnicaHtml='<div style="line-height:1.8;white-space:nowrap"><div>✅ Validado: '+validadosTec+'</div><div>⏳ Aguardando validação: '+aguardandoTec+'</div>'+(naoValidadosTec?'<button type="button" class="btn btn-rl-validacao-nao" data-u="'+esc(u)+'" style="border:0;background:none;padding:0;color:#b91c1c;font:inherit;cursor:pointer;text-decoration:underline">❌ Não validado: '+naoValidadosTec+'</button>':'<div>❌ Não validado: 0</div>')+'</div>';
     const perfilTecnico=D.tc.find(x=>x.u===u);
     const tecnicoId=perfilTecnico?._id;
-    const financeiro=rlResumoFinanceiroTecnico(u,periodoInicio,periodoFim,chamados);
+    const financeiro=resumoFinanceiro(u);
     const liberarTravaPeriodo=financeiro.liberarTrava;
     const aprovadosProximoPeriodo=chamadosProximoPeriodo.filter(c=>c.te===u&&!c.ex?.pagamentoExcluido&&c.ap?.status==='aprovado');
     const totalProximoPeriodo=totalAprovadoServicos(aprovadosProximoPeriodo);
@@ -6240,6 +6264,26 @@ async function sbTabelaCompleta(tabela,coluna){
   }
 }
 
+// Agrupa as consultas de reincidência sem alterar a função individual ou seus controles de acesso.
+async function sbConsultarReincidencias(chamados){
+  const tamanhoLote=40;
+  for(let inicio=0;inicio<chamados.length;inicio+=tamanhoLote){
+    const lote=chamados.slice(inicio,inicio+tamanhoLote);
+    const {data,error}=await SB.rpc('obter_reincidencias_lote',{p_chamado_ids:lote.map(c=>c.id)});
+    if(error||!Array.isArray(data)){
+      // Compatibilidade com instalações sem a migração ou indisponibilidade temporária do RPC.
+      await Promise.all(lote.map(async c=>{
+        const {data,error}=await SB.rpc('obter_reincidencia_chamado',{p_chamado_id:c.id});
+        if(error)throw error;
+        c._reincidenciaServidor=(data&&data.length)?data[0]:null;
+      }));
+      continue;
+    }
+    const porChamado=new Map(data.map(({chamado_id,...resumo})=>[chamado_id,resumo]));
+    for(const c of lote)c._reincidenciaServidor=porChamado.get(c.id)||null;
+  }
+}
+
 async function sbLoadAll(){
   if(!SB_PROFILE) return;
   sbSetConnectionBadge('Sincronizando Supabase...', true);
@@ -6314,11 +6358,7 @@ async function sbLoadAll(){
   // O RLS protege os chamados de outros técnicos. Para reincidência, o técnico
   // recebe apenas o resumo seguro do último atendimento do mesmo circuito.
   if(SB_PROFILE.tipo==='tecnico'){
-    await Promise.all(D.ch.filter(c=>c.st!=='concluida'&&sbUUID(c.id)).map(async c=>{
-      const {data,error}=await SB.rpc('obter_reincidencia_chamado',{p_chamado_id:c.id});
-      if(error) throw error;
-      c._reincidenciaServidor=(data&&data.length)?data[0]:null;
-    }));
+    await sbConsultarReincidencias(D.ch.filter(c=>c.st!=='concluida'&&sbUUID(c.id)));
   }
 
   D.mat=(mR.data||[]).map(m=>({id:m.id,nome:m.nome,unidade:m.unidade,estoque:Number(m.estoque||0),c:m.criado_em}));
@@ -7121,7 +7161,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 <script src="/tecnico-push.js?v=1.0.2"></script>
 <script src="/vistorias.js?v=2.5.1"></script>
 <script src="/tracking.js?v=1.4.1"></script>
-<script src="/release-info.js?v=2.7.1"></script>
+<script src="/release-info.js?v=2.7.5"></script>
 <script src="/pendencias.js?v=2.5.0"></script>
 <script src="/expediente-admin.js?v=2.5.1"></script>
 <script src="/reaprazamentos.js?v=1.0.0"></script>
