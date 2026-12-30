@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import './validate-circuitos.mjs';
+import './validate-tecnicos-atribuicao.mjs';
 
 const nomes = ['app.part1a', 'app.part1b', 'app.part2', 'app.part3'];
 const partes = nomes.map((nome, indice) => {

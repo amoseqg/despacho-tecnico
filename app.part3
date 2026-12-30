@@ -623,6 +623,52 @@ function tecnicoIndicado(t, indicados) {
     return k === nome || k.includes(nome) || nome.includes(k);
   });
 }
+// A lista para abertura de OS é independente da sincronização dos relatórios e chamados.
+let TEC_ATRIBUICAO={sessao:null,promessa:null,atualizadoEm:0};
+function mensagemTecnicosAtribuicao(select){
+  const estado=select?.dataset?.tecnicosEstado;
+  if(estado==='carregando')return 'Carregando técnicos ativos...';
+  if(estado==='erro')return 'Não foi possível carregar — clique para tentar novamente';
+  if(estado==='pronto')return 'Nenhum técnico ativo cadastrado';
+  return 'Lista ainda não carregada — clique para atualizar';
+}
+function atualizarListasTecnicosAtribuicao(estado){
+  for(const id of ['c-tecnico','os-servico-tecnico']){
+    const campo=el(id);if(campo?.dataset&&estado)campo.dataset.tecnicosEstado=estado;
+  }
+  atualizarTecnicosChamado();atualizarTecnicosOsServico();
+}
+function sbCarregarTecnicosAtribuicao(){
+  if(!SB_PROFILE||SB_PROFILE.tipo!=='admin'||S?.t!=='adm')return Promise.resolve();
+  const sessao=S,perfilId=SB_PROFILE.id;
+  if(TEC_ATRIBUICAO.sessao!==sessao)TEC_ATRIBUICAO={sessao,promessa:null,atualizadoEm:0};
+  const estado=TEC_ATRIBUICAO;
+  if(estado.promessa)return estado.promessa;
+  if(estado.atualizadoEm&&Date.now()-estado.atualizadoEm<30000)return Promise.resolve();
+  const sessaoValida=()=>S===sessao&&SB_PROFILE?.id===perfilId&&SB_PROFILE.tipo==='admin';
+  atualizarListasTecnicosAtribuicao('carregando');
+  estado.promessa=Promise.resolve().then(async()=>{
+    try{
+      const {data,error}=await SB.from('perfis').select('id,nome,usuario,email,regiao,skills,areas,liberar_trava_periodo,admin_geral,tipo,tambem_tecnico,criado_em,ativo').eq('ativo',true).or('tipo.eq.tecnico,tambem_tecnico.eq.true').order('nome');
+      if(error)throw error;
+      if(!sessaoValida())return;
+      const anteriores=new Map((D.tc||[]).map(t=>[String(t._id),t]));
+      D.tc=(data||[]).filter(p=>p.ativo===true&&(p.tipo==='tecnico'||p.tambem_tecnico===true)).map(p=>({
+        ...anteriores.get(String(p.id)),_id:p.id,n:p.nome,u:p.usuario,e:p.email||'',r:p.regiao||'',sk:p.skills||[],ar:p.areas||[],
+        liberarTravaPeriodo:p.liberar_trava_periodo===true,p:!!p.admin_geral,tipo:p.tipo,tecnicoAtivo:true,c:p.criado_em
+      }));
+      estado.atualizadoEm=Date.now();
+      atualizarListasTecnicosAtribuicao('pronto');
+    }catch(erro){
+      if(sessaoValida()){
+        console.warn('Falha na consulta independente dos técnicos ativos:',erro);
+        // Preserva uma lista já carregada e permite nova tentativa ao focar o seletor.
+        atualizarListasTecnicosAtribuicao('erro');
+      }
+    }finally{estado.promessa=null;}
+  });
+  return estado.promessa;
+}
 function atualizarTecnicosChamado() {
   const select = el('c-tecnico');
   if (!select) return;
@@ -653,7 +699,7 @@ function atualizarTecnicosChamado() {
     select.innerHTML += faltantes.map(nome => `<option value="" disabled>⚠ ${esc(nome)} — indicado na planilha, sem cadastro ativo</option>`).join('');
   }
   if (!lista.length && !faltantes.length) {
-    select.innerHTML += '<option value="" disabled>Nenhum técnico ativo cadastrado</option>';
+    select.innerHTML += '<option value="" disabled>'+esc(mensagemTecnicosAtribuicao(select))+'</option>';
   } else if (valorAnterior && lista.some(t => String(t.u || '').trim() === valorAnterior)) {
     select.value = valorAnterior;
   }
@@ -665,7 +711,7 @@ function atualizarTecnicosOsServico() {
   const lista=D.tc.slice();
   const anterior=String(select.value||'').trim();
   select.innerHTML='<option value="">Selecione...</option>'+lista.map(t=>`<option value="${esc(t.u)}">${esc(t.n)} — ${skillsTec(t).map(nomeSkill).join('/')} — ${areasTec(t).map(nomeArea).join('/')}</option>`).join('');
-  if(!lista.length)select.innerHTML+='<option value="" disabled>Nenhum técnico ativo cadastrado</option>';
+  if(!lista.length)select.innerHTML+='<option value="" disabled>'+esc(mensagemTecnicosAtribuicao(select))+'</option>';
   else if(anterior&&lista.some(t=>String(t.u||'').trim()===anterior))select.value=anterior;
   el('os-servico-area-box')?.classList.toggle('hidden',regiao!=='capital');
 }
@@ -878,6 +924,7 @@ function enterAdm() {
   const labButton=el('nv')?.querySelector('[data-tab="lab"]');
   if(labButton) labButton.classList.toggle('hidden',!adminGeral());
   admTab(el('nv').querySelector('[data-tab="db"]'), 'db');
+  void sbCarregarTecnicosAtribuicao();
   startLoop();
 }
 
@@ -928,7 +975,7 @@ function admTab(btn, a) {
       clearInterval(NF_ONLINE_REFRESH_TIMER);
       NF_ONLINE_REFRESH_TIMER = null;
     }
-    if (a === 'ch') rCh();
+    if (a === 'ch') {rCh();void sbCarregarTecnicosAtribuicao();}
     if (a === 'at') rAt();
     if (a === 'rl') {
       const inicio=el('rl-dt1'),fim=el('rl-dt2');
@@ -2098,6 +2145,7 @@ async function rTc() {
     const endMap=new Map((enderecos||[]).map(x=>[String(x.tecnico_id),{cep:x.cep||'',endereco:x.endereco||'',numero:x.numero||'',bairro:x.bairro||'',complemento:x.complemento||'',cidade:[x.cidade,x.uf].filter(Boolean).join(' - '),contato:x.contato||''}]));
     D.tc=(data||[]).map(p=>({_id:p.id,n:p.nome,u:p.usuario,e:p.email||'',r:p.regiao||'',sk:p.skills||[],ar:p.areas||[],liberarTravaPeriodo:p.liberar_trava_periodo===true,entrega:endMap.get(String(p.id))||null,p:!!p.admin_geral,tipo:p.tipo,tecnicoAtivo:p.tipo==='tecnico'||p.tambem_tecnico===true,c:p.criado_em}));
     lsSet('dd',D);
+    atualizarListasTecnicosAtribuicao('pronto');
     renderTc();
     if(!D.tc.length)tb.innerHTML='<tr><td colspan="9" class="empty">Nenhum técnico ativo foi retornado pelo Supabase.</td></tr>';
   }catch(err){
@@ -5620,6 +5668,8 @@ document.addEventListener('DOMContentLoaded', function() {
     escolhaOs?.classList.add('hidden');
     formOsServico?.classList.toggle('hidden',tipo!=='servico');
     formOsManutencao?.classList.toggle('hidden',tipo!=='manutencao');
+    atualizarListasTecnicosAtribuicao();
+    void sbCarregarTecnicosAtribuicao();
   };
   el('btn-escolher-os-servico')?.addEventListener('click',()=>abrirFormularioOs('servico'));
   el('btn-escolher-os-manutencao')?.addEventListener('click',()=>abrirFormularioOs('manutencao'));
@@ -5628,6 +5678,11 @@ document.addEventListener('DOMContentLoaded', function() {
   }));
   ['os-servico-regiao','os-servico-skill','os-servico-area'].forEach(id=>el(id)?.addEventListener('change',atualizarTecnicosOsServico));
   atualizarTecnicosOsServico();
+  for(const id of ['c-tecnico','os-servico-tecnico']){
+    const campo=el(id);
+    campo?.addEventListener('focus',()=>{void sbCarregarTecnicosAtribuicao();});
+    campo?.addEventListener('pointerdown',()=>{if(!D.tc.length)void sbCarregarTecnicosAtribuicao();});
+  }
   const pesquisaTec=el('tc-pesquisa');if(pesquisaTec)pesquisaTec.addEventListener('input',renderTc);
   const btnAddMaterial=el('btn-add-material'); if(btnAddMaterial) btnAddMaterial.addEventListener('click',addMaterial);
   const btnAjuste=el('btn-ml-ajuste'); if(btnAjuste) btnAjuste.addEventListener('click',ajusteEstoque); const selEst=el('ml-estoque-material'); if(selEst) selEst.addEventListener('change',function(){ const m=materialById(this.value); const q=el('ml-estoque-qtd'); if(q) q.value=(m&&m.estoque!=null)?m.estoque:''; });
@@ -6344,6 +6399,7 @@ async function sbLoadAll(){
     const x={_id:p.id,n:p.nome,u:p.usuario,e:p.email||'',r:p.regiao||'',sk:p.skills||[],ar:p.areas||[],liberarTravaPeriodo:p.liberar_trava_periodo===true,entrega:enderecosTecMap.get(String(p.id))||null,p:!!p.admin_geral,tipo:p.tipo,tecnicoAtivo:p.tipo==='tecnico'||p.tambem_tecnico===true,c:p.criado_em};
     if(p.tipo==='admin'||p.tipo==='logistica') D.ad.push(x); if(p.tipo==='tecnico'||p.tambem_tecnico===true) D.tc.push(x);
   });
+  if(S?.t==='adm')atualizarListasTecnicosAtribuicao('pronto');
 
   const exMap=new Map((eR.data||[]).map(x=>[x.chamado_id,x]));
   const validacaoMap=new Map((vR.data||[]).map(x=>[x.chamado_id,x]));
@@ -7180,7 +7236,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 <script src="/tecnico-push.js?v=1.0.2"></script>
 <script src="/vistorias.js?v=2.5.1"></script>
 <script src="/tracking.js?v=1.4.1"></script>
-<script src="/release-info.js?v=2.8.1"></script>
+<script src="/release-info.js?v=2.8.2"></script>
 <script src="/pendencias.js?v=2.5.0"></script>
 <script src="/expediente-admin.js?v=2.5.1"></script>
 <script src="/reaprazamentos.js?v=1.0.0"></script>
