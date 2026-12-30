@@ -64,6 +64,7 @@ function definirModoManualChamado(ativo) {
   if(campoCircuito){
     if(MODO_MANUAL_CHAMADO&&!campoCircuito.value)campoCircuito.value=el('c-ci')?.value||'';
     campoCircuito.disabled=!MODO_MANUAL_CHAMADO;
+    if(!MODO_MANUAL_CHAMADO)delete campoCircuito.dataset.preenchimento;
   }
   if(botao)botao.textContent=MODO_MANUAL_CHAMADO?'✓ Preenchimento manual ativado':'✍️ Preencher dados manualmente';
 }
@@ -71,11 +72,11 @@ function limparSite() {
   if(MODO_MANUAL_CHAMADO)return;
   SITE_FIELDS.forEach(id=>{if(el(id))el(id).value='';});
 }
-function preencherSite(site) {
+function preencherSite(site, circuitoInformado=site[0]) {
   const ids = ['c-si','c-cd','c-en','c-co','c-ho','c-ve','c-pt','c-pv'];
   ids.forEach((id, i) => { el(id).value = site[i + 1] || ''; });
-  el('c-ci').value = site[0];
-  if(el('c-ci-manual'))el('c-ci-manual').value=site[0]||'';
+  el('c-ci').value = circuitoInformado;
+  if(el('c-ci-manual'))el('c-ci-manual').value=circuitoInformado||'';
   el('c-regiao-planilha').value = site[9] || '';
   el('c-tecnicos-planilha').value = site[10] || '';
   definirRegiaoPlanilha(site[9], site[2]);
@@ -85,7 +86,8 @@ function preencherSite(site) {
   return site;
 }
 function buscarCircuito() {
-  const numero = String(el('c-ci').value || '').trim();
+  const numero = String(MODO_MANUAL_CHAMADO ? el('c-ci-manual')?.value || '' : el('c-ci').value || '').trim();
+  if(MODO_MANUAL_CHAMADO)el('c-ci').value=numero;
   const chave = normalizarCircuito(numero);
   const numeroSomente = numeroCircuito(numero);
   const status = el('c-status');
@@ -101,10 +103,10 @@ function buscarCircuito() {
 
   // Primeiro tenta o circuito completo/exato.
   const exato = SITE_INDEX.get(chave);
-  if (exato) return preencherSite(exato);
+  if (exato) return preencherSite(exato,MODO_MANUAL_CHAMADO?numero:exato[0]);
 
-  // Depois tenta pelo número do circuito, permitindo digitar apenas os números.
-  const encontrados = SITE_NUMBER_INDEX.get(numeroSomente) || [];
+  // Só aceita a busca numérica quando nenhum prefixo foi informado.
+  const encontrados = /^\d+$/.test(chave) ? (SITE_NUMBER_INDEX.get(numeroSomente) || []) : [];
 
   if (encontrados.length === 1) return preencherSite(encontrados[0]);
 
@@ -128,9 +130,9 @@ function buscarCircuito() {
       return manual;
     }
   }
-  limparSite();
+  // Não apague dados colados nem substitua uma designação completa desconhecida.
   opcoes.classList.add('hidden');
-  status.textContent='Circuito não encontrado na base de dados. Use “Preencher dados manualmente” para informar os dados.';
+  status.textContent='Circuito '+numero+' não encontrado na base. Confira os dados e use o preenchimento manual para cadastrar a designação informada.';
   status.style.color='var(--r)';
   return null;
 }
@@ -207,7 +209,7 @@ async function buscarCircuitoOsServico(){
   if(!chave||circuitoOsServicoInvalido(numero)){if(numero&&circuitoOsServicoInvalido(numero)){campo.value='';delete campo.dataset.circuitoEncontrado;}status.textContent='Sem circuito válido. Os dados de cliente informados na descrição foram mantidos.';status.style.color='var(--gr)';return null;}
   const exato=SITE_INDEX.get(chave);
   if(exato)return preencherSiteOsServico(exato);
-  const encontrados=SITE_NUMBER_INDEX.get(somenteNumero)||[];
+  const encontrados=/^\d+$/.test(chave)?(SITE_NUMBER_INDEX.get(somenteNumero)||[]):[];
   if(encontrados.length===1)return preencherSiteOsServico(encontrados[0]);
   if(encontrados.length>1){
     opcoes.innerHTML='<option value="">Selecione o circuito correto...</option>'+encontrados.map(site=>`<option value="${esc(site[0])}">${esc(site[0])} — ${esc(site[1])} (${esc(site[2])})</option>`).join('');
@@ -218,12 +220,12 @@ async function buscarCircuitoOsServico(){
     if(!SB?.from)throw new Error('Base de dados indisponível');
     const colunas='circuito,site,cidade,endereco,contato,horario_expediente,velocidade,prtm,pvf_total,regiao_operacional,tecnicos_indicados';
     let dados=[];
-    if(somenteNumero&&somenteNumero===numero.replace(/\D/g,'')){
+    if(/^\d+$/.test(chave)){
       const {data,error}=await SB.from('sites').select(colunas).eq('ativo',true).ilike('circuito','%'+somenteNumero+'%').limit(100);
       if(error)throw error;dados=(data||[]).filter(x=>numeroCircuito(x.circuito)===somenteNumero);
     }else{
       const {data,error}=await SB.from('sites').select(colunas).eq('ativo',true).ilike('circuito',numero).limit(2);
-      if(error)throw error;dados=data||[];
+      if(error)throw error;dados=(data||[]).filter(x=>normalizarCircuito(x.circuito)===chave);
     }
     if(campo.dataset.buscaId!==buscaId||normalizarCircuito(campo.value)!==chave)return null;
     const sitesBanco=dados.map(site=>registrarSiteOsServico(siteOsServicoDoBanco(site)));
@@ -401,23 +403,39 @@ function buscarCircuitoNaDescricao() {
     delete campoSdm.dataset.preenchimento;
   }
   const dadosDescricao=preencherDadosDaDescricao(texto);
-  const circuitoExtraido=extrairTextoRotulado(texto,['DESIGNAÇÃO DO CIRCUITO','DESIGNACAO DO CIRCUITO','NÚMERO DO CIRCUITO','NUMERO DO CIRCUITO','CIRCUITO']);
-  if(circuitoExtraido&&!SITE_INDEX.has(normalizarCircuito(circuitoExtraido))){
-    el('c-ci').value=circuitoExtraido;
-    if(el('c-ci-manual')&&!MODO_MANUAL_CHAMADO)el('c-ci-manual').value=circuitoExtraido;
+  const circuitoExtraido=extrairTextoRotulado(texto,['DESIGNAÇÃO DO CIRCUITO','DESIGNACAO DO CIRCUITO','NÚMERO DO CIRCUITO','NUMERO DO CIRCUITO','CIRCUITO','DESIGNAÇÃO','DESIGNACAO']);
+  const manual=el('c-ci-manual');
+  // Edições explícitas do circuito manual prevalecem sobre novas leituras do texto.
+  if(MODO_MANUAL_CHAMADO&&manual?.dataset.preenchimento==='manual'){
+    el('c-ci').value=manual.value.trim();
+    status.textContent='Circuito manual mantido: '+(manual.value.trim()||'não informado')+'. Confira os dados antes de salvar.';
+    status.style.color='var(--y)';
+    return null;
   }
 
-  const textoNormalizado=normalizarCircuito(texto);
-  let encontrados=SITES_PEII.filter(site=>{
-    const designacao=normalizarCircuito(site[0]);
-    return designacao && textoNormalizado.includes(designacao);
-  });
-
-  if(!encontrados.length){
+  let encontrados=[];
+  if(circuitoExtraido){
+    // Um circuito rotulado prevalece sobre outras sequências de números na descrição.
+    el('c-ci').value=circuitoExtraido;
+    if(manual)manual.value=circuitoExtraido;
+    const chave=normalizarCircuito(circuitoExtraido);
+    const exato=SITE_INDEX.get(chave);
+    encontrados=exato?[exato]:(/^\d+$/.test(chave)?(SITE_NUMBER_INDEX.get(numeroCircuito(circuitoExtraido))||[]):[]);
+  }else{
+    const textoNormalizado=normalizarCircuito(texto);
     encontrados=SITES_PEII.filter(site=>{
-      const numero=numeroCircuito(site[0]);
-      return numero && new RegExp('(^|\\\\D)'+numero+'(\\\\D|$)').test(texto);
+      const designacao=normalizarCircuito(site[0]);
+      return designacao && textoNormalizado.includes(designacao);
     });
+    if(!encontrados.length){
+      encontrados=SITES_PEII.filter(site=>{
+        const numero=numeroCircuito(site[0]);
+        if(!numero)return false;
+        // Não trate o sufixo de uma designação divergente como número isolado.
+        const ocorrencias=texto.matchAll(new RegExp('(?<![A-Za-z0-9])'+numero+'(?![A-Za-z0-9])','g'));
+        return [...ocorrencias].some(m=>!/[A-Za-z]{2,6}[\t ._-]*$/.test(texto.slice(0,m.index)));
+      });
+    }
   }
 
   const unicos=[...new Map(encontrados.map(site=>[site[0],site])).values()];
@@ -464,6 +482,7 @@ function selecionarCircuitoDaDescricao(valor){
   const site=SITE_INDEX.get(normalizarCircuito(valor));
   if(!site) return;
   preencherSite(site);
+  if(MODO_MANUAL_CHAMADO&&el('c-ci-manual'))el('c-ci-manual').dataset.preenchimento='manual';
   if(el('c-de') && !el('c-de').value.trim()) el('c-de').value=el('c-descricao-colada').value.trim();
   el('c-status').textContent='✓ Designação selecionada: '+site[0]+' — dados preenchidos automaticamente.';
   el('c-status').style.color='var(--g)';
@@ -5628,10 +5647,10 @@ document.addEventListener('DOMContentLoaded', function() {
     clearTimeout(circuitoDescricaoTimer);
     circuitoDescricaoTimer=setTimeout(()=>{buscarCircuitoNaDescricao();atualizarCampoRamalChamado();},180);
   });
-  el('c-descricao-colada').addEventListener('change',()=>{buscarCircuitoNaDescricao();atualizarCampoRamalChamado();});
+  el('c-descricao-colada').addEventListener('change',()=>{clearTimeout(circuitoDescricaoTimer);buscarCircuitoNaDescricao();atualizarCampoRamalChamado();});
   el('c-de')?.addEventListener('input',atualizarCampoRamalChamado);
   el('c-manual-toggle')?.addEventListener('click',()=>definirModoManualChamado(!MODO_MANUAL_CHAMADO));
-  el('c-ci-manual')?.addEventListener('input',function(){el('c-ci').value=this.value.trim();});
+  el('c-ci-manual')?.addEventListener('input',function(){this.dataset.preenchimento='manual';el('c-ci').value=this.value.trim();});
   el('c-ci-manual')?.addEventListener('change',buscarCircuito);
   document.querySelectorAll('[data-manual-site="1"]').forEach(campo=>campo.addEventListener('input',()=>{if(campo.id==='c-tecnicos-planilha')atualizarTecnicosChamado();}));
   ['c-pr','c-sdm'].forEach(id=>el(id).addEventListener('input',function(){
@@ -7161,7 +7180,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 <script src="/tecnico-push.js?v=1.0.2"></script>
 <script src="/vistorias.js?v=2.5.1"></script>
 <script src="/tracking.js?v=1.4.1"></script>
-<script src="/release-info.js?v=2.8.0"></script>
+<script src="/release-info.js?v=2.8.1"></script>
 <script src="/pendencias.js?v=2.5.0"></script>
 <script src="/expediente-admin.js?v=2.5.1"></script>
 <script src="/reaprazamentos.js?v=1.0.0"></script>
