@@ -527,7 +527,7 @@ const EMAILS_ADMIN_GERAL_ACESSO_TECNICO=new Set(['amos.gomes@metodotelecom.com.b
 function adminPodeAcessarPerfilTecnico(){
   const administradorId=String(ADMIN_TEC_CONTEXT?.admin?._id||S?._id||'');
   const contextoValido=S?.t==='adm'||!!ADMIN_TEC_CONTEXT;
-  return !!(contextoValido&&SB_PROFILE?.tipo==='admin'&&SB_PROFILE?.admin_geral===true&&EMAILS_ADMIN_GERAL_ACESSO_TECNICO.has(String(SB_PROFILE?.email||'').trim().toLowerCase())&&administradorId===String(SB_PROFILE.id||''));
+  return !!(contextoValido&&SB_PROFILE?.tipo==='admin'&&SB_PROFILE?.admin_geral===true&&(EMAILS_ADMIN_GERAL_ACESSO_TECNICO.has(String(SB_PROFILE?.email||'').trim().toLowerCase())||SB_PROFILE?.id==='01e07835-e7ae-4cd4-b08b-cc61f418d98d')&&administradorId===String(SB_PROFILE.id||''));
 }
 function adminMostrarBannerAcessoTecnico(){
   const painel=el('pt');
@@ -3888,7 +3888,7 @@ function exportarRelatorioQualidade(tipo){
 
 // Operações financeiras exclusivas do titular, confirmadas pelo banco.
 function podeGerirValoresParceiros(){
- return S?.t==='adm' && SB_PROFILE?.tipo==='admin' && SB_PROFILE?.ativo===true && SB_PROFILE.id==='391d92ed-3a0d-42f7-9e5f-e3f5172b3e1b';
+ return S?.t==='adm' && SB_PROFILE?.tipo==='admin' && SB_PROFILE?.ativo===true && (SB_PROFILE.id==='391d92ed-3a0d-42f7-9e5f-e3f5172b3e1b'||(SB_PROFILE.id==='01e07835-e7ae-4cd4-b08b-cc61f418d98d'&&SB_PROFILE.admin_geral===true));
 }
 function validarValorParceiro(texto){
  const s=String(texto??'').trim().replace(/^R\$\s*/, '').replace(/\s/g,'');

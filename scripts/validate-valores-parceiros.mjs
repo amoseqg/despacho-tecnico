@@ -9,6 +9,7 @@ const ctx={filtrarProtocoloPlanilha(){},escM:s=>String(s||''),normalizarMateriai
 vm.createContext(ctx);vm.runInContext("let PLU=null;let RL_DT1_ATUAL='';let RL_DT2_ATUAL='';",ctx);
 for(const name of ['removerBlocosDuplicados','servicosPagamentoUnicos','podeGerirValoresParceiros','validarValorParceiro','numeroExcel','dataEncerramentoChamado','dataBrasilISO','formatarDataBrasil','datasPagamentoHtml','opPl','chamadosPagamentoPeriodo','atividadesDoTecnicoAtual'])vm.runInContext(fn(name),ctx);
 assert.equal(ctx.podeGerirValoresParceiros(),true);
+ctx.SB_PROFILE.id='01e07835-e7ae-4cd4-b08b-cc61f418d98d';ctx.SB_PROFILE.admin_geral=true;assert.equal(ctx.podeGerirValoresParceiros(),true);ctx.SB_PROFILE.admin_geral=false;assert.equal(ctx.podeGerirValoresParceiros(),false);ctx.SB_PROFILE.id=owner;
 for(const id of ['outro-admin','tecnico']){ctx.SB_PROFILE.id=id;assert.equal(ctx.podeGerirValoresParceiros(),false);ctx.opPl('tec');assert.ok(!el('pl-tb-body').innerHTML.includes('btn-valor-parceiro'));}
 ctx.SB_PROFILE.id=owner;ctx.opPl('tec');assert.ok(el('pl-tb-body').innerHTML.includes('Corrigir valor'));assert.ok(el('pl-tb-body').innerHTML.includes('Restaurar valor'));assert.equal(el('pl-tot').textContent,'R$ 1234,56');
 assert.equal(ctx.chamadosPagamentoPeriodo().length,1);ctx.S.u='tec';assert.equal(ctx.atividadesDoTecnicoAtual().length,1);
