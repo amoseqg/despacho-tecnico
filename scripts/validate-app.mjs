@@ -60,8 +60,32 @@ const redirecionar=parte3.match(/function opRedirecionar\(id\) \{[\s\S]*?\n\}/)?
 assert.ok(redirecionar,'A opção de redirecionamento deve existir.');
 assert.match(redirecionar,/D\.tc\.filter\(t => t\.u !== c\.te\)/,'O redirecionamento deve listar todos os técnicos ativos, exceto o técnico atual.');
 assert.doesNotMatch(redirecionar,/tecnicoCompativel/,'A lista de redirecionamento não pode ocultar técnicos por skill ou região.');
+const seletorAtividade = parte1a.match(/<select id="ex-atv"[^>]*>[\s\S]*?<\/select>/)?.[0] || '';
+assert.match(seletorAtividade, /<option value="Manutenção de aparelhos\|6\.00">Manutenção de aparelhos - R\$ 6,00<\/option>/);
+{
+  const campos = {
+    'ex-atv': {value:'Manutenção de aparelhos|6.00'},
+    'ex-avulso-box': {classList:{add(){},remove(){}},querySelector(){return null;}},
+    'ex-vatv': {value:''}, 'ex-vkm': {value:'R$ 0,00'},
+    'ex-cobrar-km': {checked:false}, 'ex-tmat': {value:'R$ 0,00'},
+    'ex-total': {textContent:''}
+  };
+  const ctx = {el:id=>campos[id], atualizarFormularioSobDemanda(){}};
+  for(const nome of ['calcAtv','calcTotal']){
+    const fn=parte3.match(new RegExp('function '+nome+'\\(\\) \\{[\\s\\S]*?\\n\\}'))?.[0];
+    assert.ok(fn); vm.runInNewContext(fn,ctx);
+  }
+  ctx.calcAtv();
+  assert.equal(campos['ex-vatv'].value,'6.00');
+  assert.equal(campos['ex-total'].textContent,'R$ 6,00');
+  campos['ex-atv'].value='Retirada|75.00'; ctx.calcAtv();
+  assert.equal(campos['ex-vatv'].value,'75.00');
+  assert.equal(campos['ex-total'].textContent,'R$ 75,00');
+}
+
 assert.match(parte3,/function slaRegiao\(v,skill=''\) \{ return skill==='vistoria'\?'48h'/,'A skill Vistoria deve receber SLA de 48 horas.');
 assert.match(parte1a,/value=\"Mudança de endereço\|200\.00\"/,'Mudança de endereço deve custar R$ 200,00.');
+
 assert.match(parte1a,/id=\"ex-material-nome\"[\s\S]*?id=\"ex-material-unidade\"[\s\S]*?id=\"ex-material-qtd\"[\s\S]*?id=\"ex-material-valor-unit\"[\s\S]*?id=\"ex-material-total\"/,'O formulário deve coletar material, unidade, quantidade, valor unitário e total.');
 assert.match(parte3,/setInterval\(\(\)=>\{if\(SB_PROFILE\)void nfChatAtualizarBadge\(\);\},15000\)/,'O contador de mensagens novas deve atualizar periodicamente.');
 for(const id of ['nf-chat-admin-badge','nf-chat-tecnico-badge','nf-chat-logistica-badge'])assert.match(parte1a,new RegExp(`id="${id}"`),`Indicador de mensagens ausente: ${id}`);

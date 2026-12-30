@@ -1238,6 +1238,7 @@ textarea.input{min-height:92px;line-height:1.5;resize:vertical}
             <option value="Alteração|150.00">Alteração - R$ 150,00</option>
             <option value="Vistoria|150.00">Vistoria - R$ 150,00</option>
             <option value="Retirada|75.00">Retirada - R$ 75,00</option>
+            <option value="Manutenção de aparelhos|6.00">Manutenção de aparelhos - R$ 6,00</option>
             <option value="Serviços maiores|0">Serviços maiores (informar valor abaixo)</option>
             <option value="Serviços sob demanda|0">Serviços sob demanda (informar valor para aprovação da gestão)</option>
           </select>
